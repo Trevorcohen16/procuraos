@@ -33,3 +33,14 @@ grant access to another organization's business records.
 
 Store monetary values as PostgreSQL `NUMERIC` with an explicit ISO 4217
 currency code. Never use floating-point types for financial calculations.
+
+## Audit event integrity
+
+Audit events are append-only under the migration's row-level security policies:
+the runtime role can read and insert rows within the active tenant context, but
+there are no UPDATE or DELETE policies. Its SQL grants must also omit UPDATE
+and DELETE. Administrative retention or legal-erasure procedures should use a
+separate, reviewed operational process rather than the application request path.
+
+The migration creates the schema and policies, not production database roles.
+Provision the schema-owner and runtime roles separately during deployment.
