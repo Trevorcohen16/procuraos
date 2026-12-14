@@ -42,7 +42,11 @@ func TestOrganizationBootstrapCreatesOwnerAndAuditAtomically(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create test user: %v", err)
 	}
+	var createdOrgID string
 	defer func() {
+		if createdOrgID != "" {
+			_, _ = admin.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1::uuid`, createdOrgID)
+		}
 		_, _ = admin.Exec(context.Background(), `DELETE FROM users WHERE id = $1::uuid`, userID)
 	}()
 
@@ -56,6 +60,7 @@ func TestOrganizationBootstrapCreatesOwnerAndAuditAtomically(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create organization through runtime role: %v", err)
 	}
+	createdOrgID = created.ID
 	if created.Role != "owner" {
 		t.Fatalf("expected creator role owner, got %q", created.Role)
 	}
