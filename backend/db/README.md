@@ -1,0 +1,35 @@
+# Database
+
+ProcuraOS uses PostgreSQL. Versioned schema changes live in `migrations/` and
+SQLC query definitions will live in `queries/`.
+
+## Tenant context and row-level security
+
+Every request that accesses tenant-owned data must:
+
+1. Authenticate the user.
+2. Resolve an active organization membership.
+3. Begin a database transaction.
+4. Set `app.user_id` and `app.org_id` with transaction-local settings
+   (`SELECT set_config('app.user_id', $1, true)` and
+   `SELECT set_config('app.org_id', $1, true)`).
+5. Run all tenant queries through that transaction.
+6. Commit or roll back before returning the connection to the pool.
+
+The third argument to `set_config` is `true`, making the setting local to the
+transaction. Never use session-level tenant settings with pooled connections:
+a reused connection could otherwise retain another request's tenant context.
+
+Run migrations with a dedicated schema-owner role. The application runtime role
+must be a separate non-owner role and must not have `BYPASSRLS`. Do not run the
+application as a PostgreSQL superuser. RLS is defense in depth; application
+authorization is still required.
+
+The membership SELECT policy intentionally permits a user to read their own
+membership rows before an organization context has been selected. It does not
+grant access to another organization's business records.
+
+## Money
+
+Store monetary values as PostgreSQL `NUMERIC` with an explicit ISO 4217
+currency code. Never use floating-point types for financial calculations.
