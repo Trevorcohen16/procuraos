@@ -9,15 +9,38 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	port := env("API_PORT", "8080")
+	var pool *pgxpool.Pool
+
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		connectedPool, err := pgxpool.New(ctx, databaseURL)
+		if err != nil {
+			logger.Error("database pool initialization failed", "error", err)
+			os.Exit(1)
+		}
+		if err := connectedPool.Ping(ctx); err != nil {
+			logger.Error("database connection failed", "error", err)
+			connectedPool.Close()
+			os.Exit(1)
+		}
+		pool = connectedPool
+		logger.Info("database connection established")
+	} else {
+		logger.Warn("DATABASE_URL is not configured; readiness checks will fail")
+	}
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           requestLogger(logger, newHandler()),
+		Handler:           requestLogger(logger, newHandler(pool)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -39,17 +62,27 @@ func main() {
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		logger.Error("graceful shutdown failed", "error", err)
 	}
+	if pool != nil {
+		pool.Close()
+	}
 }
 
-// newHandler builds the production HTTP routes so tests exercise the same
-// handler that is served in production.
-func newHandler() http.Handler {
+// newHandler builds production routes. Readiness is dependency-aware while
+// liveness remains independent of external services.
+func newHandler(pool *pgxpool.Pool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, `{"status":"alive"}`)
 	})
-	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, _ *http.Request) {
-		// Dependency checks will be added with the database and cache adapters.
+	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
+		if pool == nil {
+			writeJSON(w, http.StatusServiceUnavailable, `{"status":"not_ready","reason":"database_not_configured"}`)
+			return
+		}
+		if err := pool.Ping(r.Context()); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, `{"status":"not_ready","reason":"database_unavailable"}`)
+			return
+		}
 		writeJSON(w, http.StatusOK, `{"status":"ready"}`)
 	})
 	return mux
