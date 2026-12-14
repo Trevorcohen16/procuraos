@@ -61,3 +61,18 @@ if it contains reserved URL characters.
 To roll back only the latest migration in a disposable development database,
 run `make db-migrate-down`. Review migration rollback implications before
 using this operation with valuable data.
+
+## First query set
+
+The initial SQLC query definitions are in `queries/organizations.sql`. They
+cover transaction-local tenant context, user and organization lookup,
+organization creation, membership creation, and membership listing. SQLC
+generates typed Go methods from these statements; generated code should be
+committed alongside the query definitions once generation is added to the
+developer toolchain.
+
+Organization bootstrap must set only the authenticated user context first,
+insert the organization, then set the newly created organization context and
+insert the initial owner membership—all inside one transaction. The creator
+SELECT policy allows the organization insert's `RETURNING` row to be read
+before the tenant context is established.
