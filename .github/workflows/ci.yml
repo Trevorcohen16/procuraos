@@ -51,7 +51,12 @@ jobs:
       - name: Format check
         working-directory: backend
         run: |
-          test -z "$(gofmt -l .)"
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "The following Go files need gofmt:"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
       - name: Test
         working-directory: backend
         run: go test ./...
