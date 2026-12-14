@@ -39,7 +39,11 @@ jobs:
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Apply database migration
-        run: psql "$PROCURAOS_TEST_ADMIN_URL" -v ON_ERROR_STOP=1 -f backend/db/migrations/000001_identity_and_organizations.up.sql
+        run: |
+          for migration in backend/db/migrations/*.up.sql; do
+            echo "Applying $migration"
+            psql "$PROCURAOS_TEST_ADMIN_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
       - name: Create restricted application role
         run: psql "$PROCURAOS_TEST_ADMIN_URL" -v ON_ERROR_STOP=1 -v app_password=procuraos_test_app_password -v database_name=procuraos -f backend/db/scripts/grant_runtime_role.sql
       - name: Resolve Go modules
