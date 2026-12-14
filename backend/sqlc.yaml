@@ -1,7 +1,7 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    schema: "db/migrations"
+    schema: "db/migrations/000001_identity_and_organizations.up.sql"
     queries: "db/queries"
     gen:
       go:
