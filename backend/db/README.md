@@ -89,3 +89,18 @@ administrator. The local application password is supplied through
 `POSTGRES_APP_PASSWORD`; replace the example value before using a shared
 environment. Re-running the one-time role creation command will fail if the role
 already exists.
+
+## PostgreSQL integration tests
+
+The Go integration test in `internal/dbtest` uses two independent database
+connections: an administrative connection to create isolated fixtures, and the
+restricted `procuraos_app` connection to exercise the real row-level security
+policies. It verifies tenant-scoped reads, cross-tenant write rejection,
+transaction-local context cleanup when a pooled connection is reused, and
+append-only audit permissions.
+
+Set `PROCURAOS_TEST_ADMIN_URL` and `PROCURAOS_TEST_DATABASE_URL` to run the
+test locally. The database must already have the migration applied and the
+runtime role created. The CI workflow provisions a fresh PostgreSQL service,
+applies the migration, creates the restricted role, and runs this test on every
+push and pull request.
