@@ -7,10 +7,12 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-procuraos}
       POSTGRES_USER: ${POSTGRES_USER:-procuraos}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-local-password}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-change-this-local-app-password}
     ports:
       - "5432:5432"
     volumes:
       - procuraos-postgres-data:/var/lib/postgresql/data
+      - ./backend/db/scripts:/scripts:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-procuraos} -d ${POSTGRES_DB:-procuraos}"]
       interval: 5s
