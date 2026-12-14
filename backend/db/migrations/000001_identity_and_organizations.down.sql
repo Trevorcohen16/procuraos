@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS audit_events;
+DROP TABLE IF EXISTS suppliers;
+DROP TABLE IF EXISTS branches;
+DROP TABLE IF EXISTS departments;
+DROP TABLE IF EXISTS organization_memberships;
+DROP TABLE IF EXISTS organizations;
+DROP TABLE IF EXISTS users;
+DROP FUNCTION IF EXISTS app_current_org_id();
+DROP FUNCTION IF EXISTS app_current_user_id();
