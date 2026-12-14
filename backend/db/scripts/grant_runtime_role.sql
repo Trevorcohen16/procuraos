@@ -9,7 +9,7 @@ CREATE ROLE procuraos_app
     NOINHERIT
     NOBYPASSRLS;
 
-GRANT CONNECT ON DATABASE procuraos TO procuraos_app;
+GRANT CONNECT ON DATABASE :"database_name" TO procuraos_app;
 GRANT USAGE ON SCHEMA public TO procuraos_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE
