@@ -147,6 +147,12 @@ CREATE POLICY suppliers_tenant_access ON suppliers
 
 ALTER TABLE audit_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_events FORCE ROW LEVEL SECURITY;
-CREATE POLICY audit_events_tenant_access ON audit_events
-    USING (organization_id = app_current_org_id())
+-- Audit records are append-only at the policy layer: there is deliberately no
+-- UPDATE or DELETE policy. The runtime role should also receive only SELECT
+-- and INSERT grants on this table.
+CREATE POLICY audit_events_tenant_read ON audit_events
+    FOR SELECT
+    USING (organization_id = app_current_org_id());
+CREATE POLICY audit_events_tenant_insert ON audit_events
+    FOR INSERT
     WITH CHECK (organization_id = app_current_org_id());
