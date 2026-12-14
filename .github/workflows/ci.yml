@@ -45,6 +45,9 @@ jobs:
       - name: Resolve Go modules
         working-directory: backend
         run: go mod tidy
+      - name: Generate SQLC database code
+        working-directory: backend
+        run: go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0 generate -f sqlc.yaml
       - name: Format check
         working-directory: backend
         run: |
