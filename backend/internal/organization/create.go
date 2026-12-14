@@ -13,11 +13,11 @@ import (
 )
 
 var (
-	ErrMissingUserID    = errors.New("organization creation requires an authenticated user")
-	ErrMissingName      = errors.New("organization name is required")
-	ErrInvalidSlug      = errors.New("organization name must contain letters or numbers")
-	ErrInvalidCurrency  = errors.New("default currency must be a three-letter ISO currency code")
-	ErrInvalidCountry   = errors.New("country code must be a two-letter ISO country code")
+	ErrMissingUserID   = errors.New("organization creation requires an authenticated user")
+	ErrMissingName     = errors.New("organization name is required")
+	ErrInvalidSlug     = errors.New("organization name must contain letters or numbers")
+	ErrInvalidCurrency = errors.New("default currency must be a three-letter ISO currency code")
+	ErrInvalidCountry  = errors.New("country code must be a two-letter ISO country code")
 )
 
 type CreateInput struct {
