@@ -113,9 +113,22 @@ $$;
 
 ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
-CREATE POLICY organizations_tenant_access ON organizations
+-- Organization creation is the one bootstrap operation performed before an
+-- organization context exists. The creator can insert the initial organization;
+-- subsequent reads and updates are restricted to the selected tenant.
+CREATE POLICY organizations_tenant_read ON organizations
+    FOR SELECT
+    USING (id = app_current_org_id());
+CREATE POLICY organizations_creator_insert ON organizations
+    FOR INSERT
+    WITH CHECK (created_by = app_current_user_id());
+CREATE POLICY organizations_tenant_update ON organizations
+    FOR UPDATE
     USING (id = app_current_org_id())
     WITH CHECK (id = app_current_org_id());
+CREATE POLICY organizations_tenant_delete ON organizations
+    FOR DELETE
+    USING (id = app_current_org_id());
 
 ALTER TABLE organization_memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organization_memberships FORCE ROW LEVEL SECURITY;
