@@ -145,6 +145,15 @@ func TestTenantIsolationAndTransactionLocalContext(t *testing.T) {
 
 	// RLS must also prevent a tenant from writing rows for another tenant.
 	writeTx, err := app.Begin(ctx)
+	if err != nil { t.Fatalf("begin cross-tenant write test: %v", err) }
+	_, err = writeTx.Exec(ctx, `SELECT set_config('app.user_id', $1, true), set_config('app.org_id', $2, true)`, userA, orgA)
+	if err != nil { t.Fatalf("set cross-tenant write context: %v", err) }
+	_, err = writeTx.Exec(ctx, `INSERT INTO suppliers (organization_id, name, created_by) VALUES ($1::uuid, 'Unauthorized supplier', $2::uuid)`, orgB, userA)
+	if err == nil { t.Fatal("expected RLS to reject a cross-tenant supplier insert") }
+	_ = writeTx.Rollback(ctx)
+
+	// RLS must also prevent a tenant from writing rows for another tenant.
+	writeTx, err := app.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin cross-tenant write test: %v", err)
 	}
