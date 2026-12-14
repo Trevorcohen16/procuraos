@@ -44,3 +44,20 @@ separate, reviewed operational process rather than the application request path.
 
 The migration creates the schema and policies, not production database roles.
 Provision the schema-owner and runtime roles separately during deployment.
+
+## Local database workflow
+
+1. Copy `.env.example` to `.env` and change the local database password if needed.
+2. Start services with `make infra-up`.
+3. Apply the schema with `make db-migrate-up`.
+4. Start the API with `cd backend && set -a && . ../.env && set +a && go run ./cmd/api`
+   (on Windows, set `DATABASE_URL` in the shell before running the API).
+
+The migration runner is a separate one-shot container. It uses the PostgreSQL
+service name on the Compose network, while the API uses `localhost` because it
+runs on the host. The database password in a connection URL must be URL-encoded
+if it contains reserved URL characters.
+
+To roll back only the latest migration in a disposable development database,
+run `make db-migrate-down`. Review migration rollback implications before
+using this operation with valuable data.
