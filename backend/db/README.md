@@ -50,7 +50,8 @@ Provision the schema-owner and runtime roles separately during deployment.
 1. Copy `.env.example` to `.env` and change the local database password if needed.
 2. Start services with `make infra-up`.
 3. Apply the schema with `make db-migrate-up`.
-4. Start the API with `cd backend && set -a && . ../.env && set +a && go run ./cmd/api`
+4. Create the restricted application role with `make db-create-runtime-role`.
+5. Start the API with `cd backend && set -a && . ../.env && set +a && go run ./cmd/api`
    (on Windows, set `DATABASE_URL` in the shell before running the API).
 
 The migration runner is a separate one-shot container. It uses the PostgreSQL
@@ -76,3 +77,15 @@ insert the organization, then set the newly created organization context and
 insert the initial owner membership—all inside one transaction. The creator
 SELECT policy allows the organization insert's `RETURNING` row to be read
 before the tenant context is established.
+
+## Runtime database role
+
+The Compose PostgreSQL container's `POSTGRES_USER` is the administrative
+bootstrap account used only for migrations and local database administration.
+After applying migrations, run `make db-create-runtime-role`. This creates
+`procuraos_app` with `NOSUPERUSER`, `NOBYPASSRLS`, and table-level grants.
+The API's `DATABASE_URL` must use this restricted role, never the bootstrap
+administrator. The local application password is supplied through
+`POSTGRES_APP_PASSWORD`; replace the example value before using a shared
+environment. Re-running the one-time role creation command will fail if the role
+already exists.
