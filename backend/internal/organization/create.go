@@ -13,31 +13,31 @@ import (
 )
 
 var (
-	ErrMissingUserID = errors.New("organization creation requires an authenticated user")
-	ErrMissingName   = errors.New("organization name is required")
-	ErrInvalidSlug   = errors.New("organization name must contain letters or numbers")
-	ErrInvalidCurrency = errors.New("default currency must be a three-letter ISO currency code")
-	ErrInvalidCountry  = errors.New("country code must be a two-letter ISO country code")
+	ErrMissingUserID    = errors.New("organization creation requires an authenticated user")
+	ErrMissingName      = errors.New("organization name is required")
+	ErrInvalidSlug      = errors.New("organization name must contain letters or numbers")
+	ErrInvalidCurrency  = errors.New("default currency must be a three-letter ISO currency code")
+	ErrInvalidCountry   = errors.New("country code must be a two-letter ISO country code")
 )
 
 type CreateInput struct {
 	// UserID must be supplied by verified authentication middleware, never by
 	// a client-controlled request field.
-	UserID         string
-	Name           string
-	LegalName      string
-	CountryCode    string
+	UserID          string
+	Name            string
+	LegalName       string
+	CountryCode     string
 	DefaultCurrency string
 }
 
 type Organization struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Slug            string `json:"slug"`
+	ID              string  `json:"id"`
+	Name            string  `json:"name"`
+	Slug            string  `json:"slug"`
 	LegalName       *string `json:"legal_name,omitempty"`
 	CountryCode     *string `json:"country_code,omitempty"`
-	DefaultCurrency string `json:"default_currency"`
-	Role            string `json:"role"`
+	DefaultCurrency string  `json:"default_currency"`
+	Role            string  `json:"role"`
 }
 
 var nonSlugChars = regexp.MustCompile(`[^a-z0-9]+`)
