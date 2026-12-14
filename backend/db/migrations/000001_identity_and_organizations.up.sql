@@ -111,6 +111,26 @@ LANGUAGE SQL STABLE AS $$
     SELECT nullif(current_setting('app.org_id', true), '')::UUID
 $$;
 
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users FORCE ROW LEVEL SECURITY;
+CREATE POLICY users_read_self_or_org_members ON users
+    FOR SELECT
+    USING (
+        id = app_current_user_id()
+        OR EXISTS (
+            SELECT 1 FROM organization_memberships m
+            WHERE m.user_id = users.id
+              AND m.organization_id = app_current_org_id()
+        )
+    );
+CREATE POLICY users_insert_self ON users
+    FOR INSERT
+    WITH CHECK (id = app_current_user_id());
+CREATE POLICY users_update_self ON users
+    FOR UPDATE
+    USING (id = app_current_user_id())
+    WITH CHECK (id = app_current_user_id());
+
 ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
 -- Organization creation is the one bootstrap operation performed before an
@@ -118,7 +138,7 @@ ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
 -- subsequent reads and updates are restricted to the selected tenant.
 CREATE POLICY organizations_tenant_read ON organizations
     FOR SELECT
-    USING (id = app_current_org_id());
+    USING (id = app_current_org_id() OR created_by = app_current_user_id());
 CREATE POLICY organizations_creator_insert ON organizations
     FOR INSERT
     WITH CHECK (created_by = app_current_user_id());
