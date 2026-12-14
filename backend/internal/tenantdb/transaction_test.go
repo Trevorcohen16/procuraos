@@ -34,10 +34,10 @@ func TestWithTransactionValidatesInputsBeforeOpeningTransaction(t *testing.T) {
 			wantErr: ErrMissingOrganizationID,
 		},
 		{
-			name:      "nil operation",
-			pool:      &pgxpool.Pool{},
-			tenant:    Context{UserID: "user-id", OrganizationID: "org-id"},
-			wantErr:   ErrNilOperation,
+			name:    "nil operation",
+			pool:    &pgxpool.Pool{},
+			tenant:  Context{UserID: "user-id", OrganizationID: "org-id"},
+			wantErr: ErrNilOperation,
 		},
 	}
 
