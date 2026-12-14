@@ -1,0 +1,20 @@
+-- Run once, after applying the schema migrations, as the database administrator.
+-- The password is passed by psql as a safely quoted variable from the local environment.
+CREATE ROLE procuraos_app
+    LOGIN
+    PASSWORD :'app_password'
+    NOSUPERUSER
+    NOCREATEDB
+    NOCREATEROLE
+    NOINHERIT
+    NOBYPASSRLS;
+
+GRANT CONNECT ON DATABASE procuraos TO procuraos_app;
+GRANT USAGE ON SCHEMA public TO procuraos_app;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON users, organizations, organization_memberships, departments, branches, suppliers
+TO procuraos_app;
+
+-- Audit events are append-only for the application runtime role.
+GRANT SELECT, INSERT ON audit_events TO procuraos_app;
