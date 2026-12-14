@@ -138,7 +138,15 @@ ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
 -- subsequent reads and updates are restricted to the selected tenant.
 CREATE POLICY organizations_tenant_read ON organizations
     FOR SELECT
-    USING (id = app_current_org_id() OR created_by = app_current_user_id());
+    USING (
+        id = app_current_org_id()
+        OR created_by = app_current_user_id()
+        OR EXISTS (
+            SELECT 1 FROM organization_memberships m
+            WHERE m.organization_id = organizations.id
+              AND m.user_id = app_current_user_id()
+        )
+    );
 CREATE POLICY organizations_creator_insert ON organizations
     FOR INSERT
     WITH CHECK (created_by = app_current_user_id());
