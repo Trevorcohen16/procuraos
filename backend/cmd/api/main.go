@@ -15,22 +15,9 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	port := env("API_PORT", "8080")
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"alive"}`))
-	})
-	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, _ *http.Request) {
-		// Database and dependency checks will be added when those adapters exist.
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ready"}`))
-	})
-
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           requestLogger(logger, mux),
+		Handler:           requestLogger(logger, newHandler()),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -52,6 +39,26 @@ func main() {
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		logger.Error("graceful shutdown failed", "error", err)
 	}
+}
+
+// newHandler builds the production HTTP routes so tests exercise the same
+// handler that is served in production.
+func newHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, `{"status":"alive"}`)
+	})
+	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, _ *http.Request) {
+		// Dependency checks will be added with the database and cache adapters.
+		writeJSON(w, http.StatusOK, `{"status":"ready"}`)
+	})
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, status int, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(body))
 }
 
 func requestLogger(logger *slog.Logger, next http.Handler) http.Handler {
