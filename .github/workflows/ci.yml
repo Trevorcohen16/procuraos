@@ -13,12 +13,35 @@ jobs:
   backend:
     name: Backend tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: procuraos
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d procuraos"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PROCURAOS_TEST_ADMIN_URL: postgres://postgres:postgres@localhost:5432/procuraos?sslmode=disable
+      PROCURAOS_TEST_DATABASE_URL: postgres://procuraos_app:procuraos_test_app_password@localhost:5432/procuraos?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24.x"
           cache-dependency-path: backend/go.mod
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Apply database migration
+        run: psql "$PROCURAOS_TEST_ADMIN_URL" -v ON_ERROR_STOP=1 -f backend/db/migrations/000001_identity_and_organizations.up.sql
+      - name: Create restricted application role
+        run: psql "$PROCURAOS_TEST_ADMIN_URL" -v ON_ERROR_STOP=1 -v app_password=procuraos_test_app_password -v database_name=procuraos -f backend/db/scripts/grant_runtime_role.sql
       - name: Resolve Go modules
         working-directory: backend
         run: go mod tidy
