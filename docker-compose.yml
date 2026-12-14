@@ -17,6 +17,20 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    image: migrate/migrate:v4.18.3
+    container_name: procuraos-migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend/db/migrations:/migrations:ro
+    entrypoint:
+      - /migrate
+      - -path=/migrations
+      - -database
+      - postgres://${POSTGRES_USER:-procuraos}:${POSTGRES_PASSWORD:-change-this-local-password}@postgres:5432/${POSTGRES_DB:-procuraos}?sslmode=disable
+
   redis:
     image: redis:7-alpine
     container_name: procuraos-redis
