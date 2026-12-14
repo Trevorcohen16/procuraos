@@ -2,7 +2,7 @@
 
 **Product:** Open-core procurement and supplier management platform  
 **Repository:** `Trevorcohen16/procuraos`  
-**Current phase:** Identity foundation — tenant and organization services implemented; authentication is next after CI is green.
+**Current phase:** Authentication foundation — tenant and organization services are implemented and CI is green; OIDC identity/session schema is now in progress.
 
 This is the source of truth for project progress. Update it after each meaningful milestone. Status describes implementation, not merely planned work.
 
@@ -26,9 +26,9 @@ The Community edition must remain independently useful. Tenant isolation, secure
 | 0 | Product discovery, requirements, architecture and ADRs | ✅ Complete |
 | 1 | Repository, developer tooling, Go API, Next.js shell, Docker and CI foundation | ✅ Implemented |
 | 2 | PostgreSQL identity schema, tenant isolation, RLS and SQLC foundation | ✅ Implemented |
-| 3 | Safe tenant transaction helper and cross-tenant tests | ✅ Implemented; CI verification pending |
-| 4 | Organization creation, initial owner membership, audit event and organization listing | ✅ Implemented; CI verification pending |
-| 5 | Authentication: OIDC login, callback, verified identity and secure sessions | ⏭️ Next |
+| 3 | Safe tenant transaction helper and cross-tenant tests | ✅ Implemented and CI-verified |
+| 4 | Organization creation, initial owner membership, audit event and organization listing | ✅ Implemented and CI-verified |
+| 5 | Authentication: OIDC login, callback, verified identity and secure sessions | 🟡 In progress — identity/session schema added; protocol handlers next |
 | 6 | Organization selection, invitations, membership lifecycle, branches and departments | 🟡 Partially started |
 | 7 | RBAC and server-side authorization policies | ⬜ Planned |
 | 8 | Supplier profiles, contacts, documents and verification | ⬜ Planned |
@@ -50,84 +50,13 @@ The Community edition must remain independently useful. Tenant isolation, secure
 
 - Go API foundation with health and readiness endpoints.
 - Next.js + TypeScript application shell.
-- PostgreSQL identity and organization migration.
+- PostgreSQL identity and organization migration, plus OIDC identity mapping and revocable session schema.
 - Row-level security policies and restricted runtime database role.
 - SQLC configuration and CI generation.
 - Tenant transaction helper that installs transaction-local user and organization context.
 - Organization creation that atomically creates the organization, initial owner membership, and audit event.
 - Organization listing for a verified user.
-- Unit and PostgreSQL integration tests.
+- Unit and PostgreSQL integration tests; latest full CI run #63 passed (backend formatting/tests and frontend typecheck/build).
 - Product, database, architecture, and ADR documentation.
 
-### Current blocker / verification gate
-
-The latest CI run (run #58, commit `1633189`) had a successful frontend typecheck/build and successful migration and SQLC generation. The backend job stopped at `gofmt`; tests were skipped. A formatting correction has now been committed. **The next action is to verify the new CI run and fix any remaining formatting or test failures before starting authentication.**
-
-## Detailed delivery phases
-
-### Phase A — Identity and access foundation
-1. Complete CI and integration-test verification.
-2. Implement provider-agnostic OpenID Connect with state, nonce, PKCE and verified ID tokens.
-3. Create/update users from stable issuer + subject identity; do not identify accounts by unverified email alone.
-4. Add server-side sessions, secure cookies, logout, expiry and session revocation.
-5. Add organization selection and verify active membership on every tenant-scoped request.
-6. Implement roles and permission checks in the backend.
-
-**Exit criteria:** a user can securely sign in, belong to multiple organizations, select a workspace, and only access data allowed by their active membership and permissions.
-
-### Phase B — Core procurement
-1. Supplier management.
-2. Purchase requests and supporting documents.
-3. Approval rules and approval execution.
-4. Budget allocation and commitments.
-5. RFQs and quotation evaluation.
-6. Purchase orders and receiving.
-
-**Exit criteria:** an organization can complete a traceable request-to-order workflow without direct database intervention.
-
-### Phase C — Operational readiness
-1. Audit coverage for all critical actions.
-2. Reliable outbox worker and notifications.
-3. Reporting, search, filters and exports.
-4. API documentation, webhooks and integrations.
-5. Accessibility, performance, backup/restore and security testing.
-6. Community deployment guides and demo environment.
-
-**Exit criteria:** Community can be installed, configured, operated, upgraded and backed up by an independent organization.
-
-### Phase D — Commercial editions
-1. Identify premium capabilities that provide measurable additional value.
-2. Implement a clean edition/feature boundary without weakening Community security.
-3. Build paid administration, advanced workflows, enterprise integrations and support capabilities.
-4. Add subscription/billing and entitlement enforcement only after product packaging is validated.
-5. Publish transparent pricing, service limits, support terms and upgrade/migration documentation.
-
-**Exit criteria:** customers can adopt Community for free or pay for clearly differentiated hosted and advanced capabilities without being forced to migrate to a different product.
-
-### Phase E — Release and growth
-1. Independent security review and threat-model closure.
-2. Load, concurrency and recovery testing.
-3. Release candidate and upgrade testing.
-4. Publish documentation, demo, screenshots, roadmap and contribution guide.
-5. Launch Community and commercial offerings.
-6. Track adoption, issues, contributor activity and customer feedback.
-
-## Engineering quality gates
-
-Every milestone must include relevant:
-- Unit, integration and end-to-end tests.
-- Authorization and tenant-isolation tests.
-- Database migration and rollback review.
-- API contract and documentation updates.
-- Formatting, linting, type checks and successful CI.
-- Dependency, secret and vulnerability scanning.
-- Accessibility and responsive UX review where applicable.
-- Operational logging and failure visibility.
-
-## Learning checkpoints
-
-As we build, explain the relevant concepts and trade-offs: Go interfaces and packages, OIDC and sessions, PostgreSQL transactions and RLS, authorization design, SQLC, concurrency, workflow engines, financial correctness, API design, testing, CI/CD, and open-core product strategy.
-
-## Immediate next action
-
-Verify CI for the formatting-fix commit. If green, inspect the existing router, configuration, user schema and dependencies, then implement the authentication foundation in small tested increments. Do not expose organization creation or tenant APIs publicly until verified authentication and authorization are enforced.
+### Current status / verification gate\n\nThe previous formatting failure was traced to `backend/internal/tenantdb/transaction_test.go` and fixed. **CI run #63 passed in full:** SQLC generation, Go formatting, backend unit/integration tests, frontend typecheck and production build. The authentication phase has started with a new migration for stable OIDC issuer/subject identity mapping and hashed, revocable server-side sessions. CI now applies every ordered `*.up.sql` migration rather than only the initial migration. The new migration/workflow changes still require their own CI run.\n
