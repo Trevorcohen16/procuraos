@@ -1,3 +1,9 @@
+-- name: SetUserContext :exec
+-- Used during sign-in bootstrap and organization creation before a tenant is selected.
+SELECT
+    set_config('app.user_id', sqlc.arg(user_id)::text, true),
+    set_config('app.org_id', '', true);
+
 -- name: SetTenantContext :exec
 SELECT
     set_config('app.user_id', sqlc.arg(user_id)::text, true),
@@ -50,3 +56,20 @@ FROM organization_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.organization_id = sqlc.arg(organization_id)::uuid
 ORDER BY m.created_at ASC;
+
+-- name: ListOrganizationsForUser :many
+SELECT
+    o.id,
+    o.name,
+    o.slug,
+    o.legal_name,
+    o.country_code,
+    o.default_currency,
+    o.created_by,
+    o.created_at,
+    o.updated_at
+FROM organizations o
+JOIN organization_memberships m ON m.organization_id = o.id
+WHERE m.user_id = sqlc.arg(user_id)::uuid
+  AND m.status = 'active'
+ORDER BY o.name ASC;
