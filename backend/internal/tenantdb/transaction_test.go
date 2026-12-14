@@ -11,11 +11,11 @@ import (
 
 func TestWithTransactionValidatesInputsBeforeOpeningTransaction(t *testing.T) {
 	tests := []struct {
-		name     string
-		pool     *pgxpool.Pool
-		tenant   Context
+		name      string
+		pool      *pgxpool.Pool
+		tenant    Context
 		operation func(pgx.Tx) error
-		wantErr  error
+		wantErr   error
 	}{
 		{
 			name:    "nil pool",
@@ -34,10 +34,10 @@ func TestWithTransactionValidatesInputsBeforeOpeningTransaction(t *testing.T) {
 			wantErr: ErrMissingOrganizationID,
 		},
 		{
-			name:     "nil operation",
-			pool:     &pgxpool.Pool{},
-			tenant:   Context{UserID: "user-id", OrganizationID: "org-id"},
-			wantErr:  ErrNilOperation,
+			name:      "nil operation",
+			pool:      &pgxpool.Pool{},
+			tenant:    Context{UserID: "user-id", OrganizationID: "org-id"},
+			wantErr:   ErrNilOperation,
 		},
 	}
 
