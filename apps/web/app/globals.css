@@ -1,0 +1,93 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
+
+:root {
+  color-scheme: light;
+  --ink: #14243a;
+  --muted: #63748a;
+  --blue: #2457d6;
+  --blue-dark: #1744b5;
+  --line: #e3eaf3;
+  --paper: #ffffff;
+  --soft: #f5f8fd;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "DM Sans", sans-serif;
+}
+a { color: inherit; text-decoration: none; }
+.shell { width: min(1120px, calc(100% - 48px)); margin: 0 auto; }
+.nav {
+  height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: inline-flex; align-items: center; gap: 11px; font: 800 20px "Manrope", sans-serif; letter-spacing: -0.8px; }
+.brand-mark {
+  width: 34px; height: 34px; display: grid; place-items: center;
+  border-radius: 10px; color: white; background: var(--blue);
+  font: 800 17px "Manrope", sans-serif;
+}
+.brand-muted { color: #8190a4; }
+.nav-link { color: #465a75; font-size: 13px; font-weight: 600; }
+.nav-link span { color: var(--blue); margin-left: 5px; }
+.hero { padding: 112px 0 105px; max-width: 780px; }
+.eyebrow {
+  display: flex; align-items: center; gap: 9px;
+  color: var(--blue); font-size: 10px; font-weight: 700;
+  letter-spacing: 1.55px;
+}
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #31a77a; }
+h1, h2, h3 { font-family: "Manrope", sans-serif; }
+.hero h1 {
+  margin: 25px 0 20px; font-size: clamp(48px, 7vw, 78px);
+  line-height: 1.06; letter-spacing: -4.5px; font-weight: 800;
+}
+.hero h1 span { color: var(--blue); }
+.hero-copy { max-width: 590px; color: var(--muted); font-size: 17px; line-height: 1.8; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.button {
+  min-height: 47px; padding: 0 19px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  font-size: 13px; font-weight: 700; transition: transform .18s ease, background .18s ease;
+}
+.button:hover { transform: translateY(-2px); }
+.button-primary { background: var(--blue); color: white; }
+.button-primary:hover { background: var(--blue-dark); }
+.button-secondary { border: 1px solid var(--line); color: #344862; background: white; }
+.hero-note { margin-top: 30px; color: #91a0b2; font-size: 9px; letter-spacing: 1.35px; font-weight: 700; }
+.capabilities { padding: 60px 0 90px; border-top: 1px solid var(--line); }
+.section-heading { display: flex; justify-content: space-between; align-items: end; gap: 32px; margin-bottom: 30px; }
+.section-heading h2 { max-width: 520px; margin: 12px 0 0; font-size: clamp(26px, 4vw, 38px); line-height: 1.2; letter-spacing: -1.5px; }
+.section-copy { max-width: 320px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.capability-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.capability-card { min-height: 190px; padding: 22px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.card-number { color: var(--blue); font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+.capability-card h3 { margin: 27px 0 9px; font-size: 16px; letter-spacing: -.4px; }
+.capability-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.footer {
+  min-height: 75px; border-top: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 18px; color: #718198; font-size: 11px;
+}
+@media (max-width: 800px) {
+  .capability-grid { grid-template-columns: repeat(2, 1fr); }
+  .section-heading { align-items: start; flex-direction: column; gap: 8px; }
+}
+@media (max-width: 520px) {
+  .shell { width: min(100% - 32px, 1120px); }
+  .nav { height: 70px; }
+  .nav-link { font-size: 11px; }
+  .hero { padding: 82px 0 75px; }
+  .hero h1 { letter-spacing: -2.7px; }
+  .hero-copy { font-size: 15px; }
+  .capability-grid { grid-template-columns: 1fr; }
+  .capability-card { min-height: 155px; }
+  .footer { padding: 18px 0; align-items: start; flex-direction: column; justify-content: center; }
+}
