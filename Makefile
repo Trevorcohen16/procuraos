@@ -29,7 +29,7 @@ db-create-runtime-role:
 	docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 --username "$$POSTGRES_USER" --dbname "$$POSTGRES_DB" --set=app_password="$$POSTGRES_APP_PASSWORD" --set=database_name="$$POSTGRES_DB" -f /scripts/grant_runtime_role.sql'
 
 backend-run:
-	cd backend && go run ./cmd/api
+	cd backend && set -a && . ../.env && set +a && go run ./cmd/api
 
 backend-test:
 	cd backend && go test ./...
