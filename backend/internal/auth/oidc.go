@@ -62,14 +62,14 @@ type contextKey string
 const userIDContextKey contextKey = "procuraos_user_id"
 
 func NewOIDC(ctx context.Context, pool *pgxpool.Pool, config Config) (*Service, error) {
-	if pool == nil {
-		return nil, errors.New("OIDC requires a database pool")
-	}
 	config.IssuerURL = strings.TrimRight(strings.TrimSpace(config.IssuerURL), "/")
 	config.ClientID = strings.TrimSpace(config.ClientID)
 	config.RedirectURL = strings.TrimSpace(config.RedirectURL)
 	if config.IssuerURL == "" || config.ClientID == "" || config.ClientSecret == "" || config.RedirectURL == "" {
 		return nil, errors.New("OIDC issuer, client ID, client secret and redirect URL are required")
+	}
+	if pool == nil {
+		return nil, errors.New("OIDC requires a database pool")
 	}
 	if config.SessionCookie == "" {
 		config.SessionCookie = defaultSessionName
@@ -202,7 +202,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		destination = "/"
 	}
 	parsed, parseErr := url.Parse(destination)
-	if parseErr != nil || (parsed.IsAbs() && parsed.Scheme != "https" && parsed.Scheme != "http") {
+	if parseErr != nil || (parsed.IsAbs() && (parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http"))) || (!parsed.IsAbs() && parsed.Host != "") {
 		http.Error(w, "Invalid application redirect configuration", http.StatusInternalServerError)
 		return
 	}
