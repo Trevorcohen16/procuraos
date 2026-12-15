@@ -222,7 +222,8 @@ func (s *Service) resolveIdentity(ctx context.Context, issuer string, claims ide
 		return "", err
 	}
 	// Serialize first-login provisioning for this exact issuer/subject pair.
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, issuer+"\x00"+claims.Subject); err != nil {
+	lockKey := sha256.Sum256([]byte(issuer + "\n" + claims.Subject))
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, hex.EncodeToString(lockKey[:])); err != nil {
 		return "", err
 	}
 	var userID string
