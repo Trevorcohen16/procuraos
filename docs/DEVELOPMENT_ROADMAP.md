@@ -28,7 +28,7 @@ The Community edition must remain independently useful. Tenant isolation, secure
 | 2 | PostgreSQL identity schema, tenant isolation, RLS and SQLC foundation | ✅ Implemented |
 | 3 | Safe tenant transaction helper and cross-tenant tests | ✅ Implemented and CI-verified |
 | 4 | Organization creation, initial owner membership, audit event and organization listing | ✅ Implemented and CI-verified |
-| 5 | Authentication: OIDC login, callback, verified identity and secure sessions | 🟡 In progress — OIDC identity mapping, hashed sessions and verified identity lookup schema implemented; login/callback handlers next |
+| 5 | Authentication: OIDC login, callback, verified identity and secure sessions | 🟡 In progress — OIDC discovery, authorization-code login/callback with state + nonce + PKCE, verified ID-token checks, issuer/subject provisioning, hashed sessions, session lookup middleware and logout are implemented; automated DB-backed auth verification and production provider setup remain |
 | 6 | Organization selection, invitations, membership lifecycle, branches and departments | 🟡 Partially started |
 | 7 | RBAC and server-side authorization policies | ⬜ Planned |
 | 8 | Supplier profiles, contacts, documents and verification | ⬜ Planned |
@@ -50,7 +50,7 @@ The Community edition must remain independently useful. Tenant isolation, secure
 
 - Go API foundation with health and readiness endpoints.
 - Next.js + TypeScript application shell.
-- PostgreSQL identity and organization migrations, plus OIDC issuer/subject identity mapping, revocable hashed-session schema and a restricted verified-identity lookup policy.
+- PostgreSQL identity and organization migrations, plus OIDC issuer/subject identity mapping, revocable hashed-session schema, restricted verified-identity lookup and hash-only session resolution policies.
 - Row-level security policies and restricted runtime database role.
 - SQLC configuration and CI generation.
 - Tenant transaction helper that installs transaction-local user and organization context.
@@ -59,4 +59,4 @@ The Community edition must remain independently useful. Tenant isolation, secure
 - Unit and PostgreSQL integration tests; latest full CI run #70 passed, including all three ordered database migrations, restricted runtime-role grants, SQLC generation, Go formatting, backend tests, frontend typecheck and production build.
 - Product, database, architecture, and ADR documentation.
 
-### Current status / verification gate\n\nThe previous formatting failure was traced to `backend/internal/tenantdb/transaction_test.go` and fixed. **CI run #63 passed in full:** SQLC generation, Go formatting, backend unit/integration tests, frontend typecheck and production build. The authentication phase has started with migrations for stable OIDC issuer/subject identity mapping, hashed/revocable server-side sessions, and a restricted lookup policy for identities only after trusted token verification. The runtime database role now has only the required session-table grants. CI applies every ordered `*.up.sql` migration; **run #70 passed in full** after these changes.\n
+### Current status / verification gate\n\nThe previous formatting failure was traced to `backend/internal/tenantdb/transaction_test.go` and fixed. **CI run #63 passed in full:** SQLC generation, Go formatting, backend unit/integration tests, frontend typecheck and production build. Authentication handlers now implement provider discovery, OAuth authorization-code login with state, nonce and PKCE, ID-token signature/issuer/audience/expiry verification through `go-oidc`, verified-email enforcement, stable issuer/subject identity provisioning, opaque random sessions stored only as SHA-256 hashes, session validation and logout. A narrowly scoped RLS policy resolves sessions by a transaction-local hash; no raw session token is stored in PostgreSQL. The runtime database role has only the required session-table grants. The last verified full CI run remains #70; CI for this authentication implementation is pending.\n
