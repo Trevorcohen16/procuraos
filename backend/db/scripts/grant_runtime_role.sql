@@ -16,9 +16,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 ON users, organizations, organization_memberships, departments, branches, suppliers
 TO procuraos_app;
 
-GRANT SELECT, INSERT, UPDATE
-ON auth_sessions
-TO procuraos_app;
+GRANT SELECT, INSERT ON auth_sessions TO procuraos_app;
+GRANT UPDATE (revoked_at) ON auth_sessions TO procuraos_app;
 
 -- Audit events are append-only for the application runtime role.
 GRANT SELECT, INSERT ON audit_events TO procuraos_app;
