@@ -1,0 +1,395 @@
+// Package auth implements OIDC authentication and opaque server-side sessions.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/oauth2"
+)
+
+const (
+	stateCookieName    = "procuraos_oidc_state"
+	nonceCookieName    = "procuraos_oidc_nonce"
+	verifierCookieName = "procuraos_oidc_verifier"
+	defaultSessionName = "procuraos_session"
+)
+
+type Config struct {
+	IssuerURL       string
+	ClientID        string
+	ClientSecret    string
+	RedirectURL     string
+	AppBaseURL      string
+	SessionCookie   string
+	SessionTTL      time.Duration
+	CookieSecure    bool
+}
+
+type Service struct {
+	pool       *pgxpool.Pool
+	provider   *oidc.Provider
+	oauth      oauth2.Config
+	verifier   *oidc.IDTokenVerifier
+	config     Config
+}
+
+type identityClaims struct {
+	Subject       string `json:"sub"`
+	Email         string `json:"email"`
+	EmailVerified bool   `json:"email_verified"`
+	Name          string `json:"name"`
+	Picture       string `json:"picture"`
+	Nonce         string `json:"nonce"`
+}
+
+type contextKey string
+
+const userIDContextKey contextKey = "procuraos_user_id"
+
+func NewOIDC(ctx context.Context, pool *pgxpool.Pool, config Config) (*Service, error) {
+	if pool == nil {
+		return nil, errors.New("OIDC requires a database pool")
+	}
+	config.IssuerURL = strings.TrimRight(strings.TrimSpace(config.IssuerURL), "/")
+	config.ClientID = strings.TrimSpace(config.ClientID)
+	config.RedirectURL = strings.TrimSpace(config.RedirectURL)
+	if config.IssuerURL == "" || config.ClientID == "" || config.ClientSecret == "" || config.RedirectURL == "" {
+		return nil, errors.New("OIDC issuer, client ID, client secret and redirect URL are required")
+	}
+	if config.SessionCookie == "" {
+		config.SessionCookie = defaultSessionName
+	}
+	if config.SessionTTL <= 0 {
+		config.SessionTTL = 24 * time.Hour
+	}
+	provider, err := oidc.NewProvider(ctx, config.IssuerURL)
+	if err != nil {
+		return nil, fmt.Errorf("discover OIDC provider: %w", err)
+	}
+	oauthConfig := oauth2.Config{
+		ClientID: config.ClientID,
+		ClientSecret: config.ClientSecret,
+		Endpoint: provider.Endpoint(),
+		RedirectURL: config.RedirectURL,
+		Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
+	}
+	return &Service{
+		pool: pool,
+		provider: provider,
+		oauth: oauthConfig,
+		verifier: provider.Verifier(&oidc.Config{ClientID: config.ClientID}),
+		config: config,
+	}, nil
+}
+
+func (s *Service) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /auth/login", s.login)
+	mux.HandleFunc("GET /auth/callback", s.callback)
+	mux.HandleFunc("POST /auth/logout", s.logout)
+	mux.Handle("GET /auth/me", s.requireSession(http.HandlerFunc(s.me)))
+	return mux
+}
+
+func (s *Service) login(w http.ResponseWriter, r *http.Request) {
+	state, err := randomToken(32)
+	if err != nil {
+		http.Error(w, "Unable to start sign-in", http.StatusInternalServerError)
+		return
+	}
+	nonce, err := randomToken(32)
+	if err != nil {
+		http.Error(w, "Unable to start sign-in", http.StatusInternalServerError)
+		return
+	}
+	verifier := oauth2.GenerateVerifier()
+	s.setTransientCookie(w, stateCookieName, state)
+	s.setTransientCookie(w, nonceCookieName, nonce)
+	s.setTransientCookie(w, verifierCookieName, verifier)
+	http.Redirect(w, r, s.oauth.AuthCodeURL(
+		state,
+		oauth2.SetAuthURLParam("nonce", nonce),
+		oauth2.S256ChallengeOption(verifier),
+	), http.StatusFound)
+}
+
+func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
+	if providerError := r.URL.Query().Get("error"); providerError != "" {
+		s.clearTransientCookies(w)
+		http.Error(w, "Identity provider sign-in was not completed", http.StatusUnauthorized)
+		return
+	}
+	stateCookie, err := r.Cookie(stateCookieName)
+	if err != nil || !constantEqual(stateCookie.Value, r.URL.Query().Get("state")) {
+		s.clearTransientCookies(w)
+		http.Error(w, "Invalid sign-in state", http.StatusBadRequest)
+		return
+	}
+	nonceCookie, nonceErr := r.Cookie(nonceCookieName)
+	verifierCookie, verifierErr := r.Cookie(verifierCookieName)
+	if nonceErr != nil || verifierErr != nil {
+		s.clearTransientCookies(w)
+		http.Error(w, "Sign-in session expired; please try again", http.StatusBadRequest)
+		return
+	}
+	s.clearTransientCookies(w)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	token, err := s.oauth.Exchange(ctx, r.URL.Query().Get("code"), oauth2.VerifierOption(verifierCookie.Value))
+	if err != nil {
+		http.Error(w, "Unable to complete sign-in", http.StatusUnauthorized)
+		return
+	}
+	rawIDToken, ok := token.Extra("id_token").(string)
+	if !ok || rawIDToken == "" {
+		http.Error(w, "Identity provider did not return an ID token", http.StatusUnauthorized)
+		return
+	}
+	idToken, err := s.verifier.Verify(ctx, rawIDToken)
+	if err != nil {
+		http.Error(w, "Identity token verification failed", http.StatusUnauthorized)
+		return
+	}
+	var claims identityClaims
+	if err := idToken.Claims(&claims); err != nil {
+		http.Error(w, "Unable to read identity claims", http.StatusUnauthorized)
+		return
+	}
+	if claims.Subject == "" || !claims.EmailVerified || strings.TrimSpace(claims.Email) == "" ||
+		!constantEqual(claims.Nonce, nonceCookie.Value) {
+		http.Error(w, "Identity provider account is missing required verified claims", http.StatusForbidden)
+		return
+	}
+
+	userID, err := s.resolveIdentity(ctx, idToken.Issuer, claims)
+	if err != nil {
+		http.Error(w, "Unable to provision your ProcuraOS account", http.StatusConflict)
+		return
+	}
+	rawSession, sessionHash, err := newSessionToken()
+	if err != nil {
+		http.Error(w, "Unable to create sign-in session", http.StatusInternalServerError)
+		return
+	}
+	expiresAt := time.Now().Add(s.config.SessionTTL)
+	if err := s.createSession(ctx, userID, sessionHash, expiresAt); err != nil {
+		http.Error(w, "Unable to create sign-in session", http.StatusInternalServerError)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: s.config.SessionCookie, Value: rawSession, Path: "/", HttpOnly: true,
+		Secure: s.config.CookieSecure, SameSite: http.SameSiteLaxMode,
+		Expires: expiresAt, MaxAge: int(s.config.SessionTTL.Seconds()),
+	})
+	destination := s.config.AppBaseURL
+	if destination == "" {
+		destination = "/"
+	}
+	parsed, parseErr := url.Parse(destination)
+	if parseErr != nil || (parsed.IsAbs() && parsed.Scheme != "https" && parsed.Scheme != "http") {
+		http.Error(w, "Invalid application redirect configuration", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, destination, http.StatusSeeOther)
+}
+
+func (s *Service) resolveIdentity(ctx context.Context, issuer string, claims identityClaims) (string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `
+		SELECT set_config('app.oidc_issuer', $1, true),
+		       set_config('app.oidc_subject', $2, true)
+	`, issuer, claims.Subject); err != nil {
+		return "", err
+	}
+	// Serialize first-login provisioning for this exact issuer/subject pair.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, issuer+"\x00"+claims.Subject); err != nil {
+		return "", err
+	}
+	var userID string
+	err = tx.QueryRow(ctx, `SELECT id::text FROM users WHERE oidc_issuer = $1 AND oidc_subject = $2`,
+		issuer, claims.Subject).Scan(&userID)
+	if err == nil {
+		return userID, tx.Commit(ctx)
+	}
+	if !errors.Is(err, pgxNoRows()) {
+		return "", err
+	}
+	userID, err = newUUID()
+	if err != nil {
+		return "", err
+	}
+	name := strings.TrimSpace(claims.Name)
+	if name == "" {
+		name = claims.Email
+	}
+	if _, err = tx.Exec(ctx, `SELECT set_config('app.user_id', $1, true)`, userID); err != nil {
+		return "", err
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO users (id, email, full_name, avatar_url, email_verified_at, oidc_issuer, oidc_subject)
+		VALUES ($1::uuid, $2, $3, nullif($4, ''), now(), $5, $6)
+	`, userID, strings.ToLower(strings.TrimSpace(claims.Email)), name, claims.Picture, issuer, claims.Subject)
+	if err != nil {
+		return "", err
+	}
+	return userID, tx.Commit(ctx)
+}
+
+func (s *Service) createSession(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.user_id', $1, true)`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_sessions (user_id, token_hash, expires_at) VALUES ($1::uuid, $2, $3)`,
+		userID, tokenHash, expiresAt); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *Service) requireSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(s.config.SessionCookie)
+		if err != nil || cookie.Value == "" {
+			http.Error(w, "Authentication required", http.StatusUnauthorized)
+			return
+		}
+		hash := sha256.Sum256([]byte(cookie.Value))
+		tx, err := s.pool.Begin(r.Context())
+		if err != nil {
+			http.Error(w, "Authentication unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		defer func() { _ = tx.Rollback(r.Context()) }()
+		if _, err := tx.Exec(r.Context(), `SELECT set_config('app.session_token_hash', $1, true)`, hex.EncodeToString(hash[:])); err != nil {
+			http.Error(w, "Authentication unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		var userID string
+		err = tx.QueryRow(r.Context(), `
+			SELECT user_id::text FROM auth_sessions
+			WHERE token_hash = decode($1, 'hex') AND revoked_at IS NULL AND expires_at > now()
+		`, hex.EncodeToString(hash[:])).Scan(&userID)
+		if err != nil {
+			http.Error(w, "Authentication required", http.StatusUnauthorized)
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `SELECT set_config('app.user_id', $1, true)`, userID); err != nil {
+			http.Error(w, "Authentication unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			http.Error(w, "Authentication unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		ctx := context.WithValue(r.Context(), userIDContextKey, userID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Service) me(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"user_id": userID})
+}
+
+func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(s.config.SessionCookie)
+	if err == nil && cookie.Value != "" {
+		hash := sha256.Sum256([]byte(cookie.Value))
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		tx, txErr := s.pool.Begin(ctx)
+		if txErr == nil {
+			_, txErr = tx.Exec(ctx, `SELECT set_config('app.session_token_hash', $1, true)`, hex.EncodeToString(hash[:]))
+			if txErr == nil {
+				_, txErr = tx.Exec(ctx, `
+					UPDATE auth_sessions SET revoked_at = now()
+					WHERE token_hash = decode($1, 'hex') AND revoked_at IS NULL
+				`, hex.EncodeToString(hash[:]))
+			}
+			if txErr == nil {
+				txErr = tx.Commit(ctx)
+			} else {
+				_ = tx.Rollback(ctx)
+			}
+		}
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: s.config.SessionCookie, Value: "", Path: "/", HttpOnly: true,
+		Secure: s.config.CookieSecure, SameSite: http.SameSiteLaxMode,
+		MaxAge: -1, Expires: time.Unix(1, 0),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) setTransientCookie(w http.ResponseWriter, name, value string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: name, Value: value, Path: "/auth", HttpOnly: true, Secure: s.config.CookieSecure,
+		SameSite: http.SameSiteLaxMode, MaxAge: 300,
+	})
+}
+
+func (s *Service) clearTransientCookies(w http.ResponseWriter) {
+	for _, name := range []string{stateCookieName, nonceCookieName, verifierCookieName} {
+		http.SetCookie(w, &http.Cookie{
+			Name: name, Value: "", Path: "/auth", HttpOnly: true, Secure: s.config.CookieSecure,
+			SameSite: http.SameSiteLaxMode, MaxAge: -1, Expires: time.Unix(1, 0),
+		})
+	}
+}
+
+func randomToken(size int) (string, error) {
+	value := make([]byte, size)
+	if _, err := rand.Read(value); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(value), nil
+}
+
+func newSessionToken() (string, []byte, error) {
+	raw, err := randomToken(32)
+	if err != nil {
+		return "", nil, err
+	}
+	hash := sha256.Sum256([]byte(raw))
+	return raw, hash[:], nil
+}
+
+func newUUID() (string, error) {
+	value := make([]byte, 16)
+	if _, err := rand.Read(value); err != nil {
+		return "", err
+	}
+	value[6] = (value[6] & 0x0f) | 0x40
+	value[8] = (value[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
+		value[0:4], value[4:6], value[6:8], value[8:10], value[10:16]), nil
+}
+
+func constantEqual(a, b string) bool {
+	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
