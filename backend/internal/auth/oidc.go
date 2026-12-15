@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 )
@@ -230,7 +231,7 @@ func (s *Service) resolveIdentity(ctx context.Context, issuer string, claims ide
 	if err == nil {
 		return userID, tx.Commit(ctx)
 	}
-	if !errors.Is(err, pgxNoRows()) {
+	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
 	userID, err = newUUID()
