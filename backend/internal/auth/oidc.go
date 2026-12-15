@@ -62,7 +62,7 @@ type contextKey string
 const userIDContextKey contextKey = "procuraos_user_id"
 
 func NewOIDC(ctx context.Context, pool *pgxpool.Pool, config Config) (*Service, error) {
-	config.IssuerURL = strings.TrimRight(strings.TrimSpace(config.IssuerURL), "/")
+	config.IssuerURL = strings.TrimSpace(config.IssuerURL)
 	config.ClientID = strings.TrimSpace(config.ClientID)
 	config.RedirectURL = strings.TrimSpace(config.RedirectURL)
 	if config.IssuerURL == "" || config.ClientID == "" || config.ClientSecret == "" || config.RedirectURL == "" {
@@ -202,7 +202,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		destination = "/"
 	}
 	parsed, parseErr := url.Parse(destination)
-	if parseErr != nil || (parsed.IsAbs() && (parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http"))) || (!parsed.IsAbs() && parsed.Host != "") {
+	if parseErr != nil || (parsed.IsAbs() && (parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") || (s.config.CookieSecure && parsed.Scheme != "https")) ) || (!parsed.IsAbs() && parsed.Host != "") {
 		http.Error(w, "Invalid application redirect configuration", http.StatusInternalServerError)
 		return
 	}
