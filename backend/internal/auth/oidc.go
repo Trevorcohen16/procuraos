@@ -30,22 +30,22 @@ const (
 )
 
 type Config struct {
-	IssuerURL       string
-	ClientID        string
-	ClientSecret    string
-	RedirectURL     string
-	AppBaseURL      string
-	SessionCookie   string
-	SessionTTL      time.Duration
-	CookieSecure    bool
+	IssuerURL     string
+	ClientID      string
+	ClientSecret  string
+	RedirectURL   string
+	AppBaseURL    string
+	SessionCookie string
+	SessionTTL    time.Duration
+	CookieSecure  bool
 }
 
 type Service struct {
-	pool       *pgxpool.Pool
-	provider   *oidc.Provider
-	oauth      oauth2.Config
-	verifier   *oidc.IDTokenVerifier
-	config     Config
+	pool     *pgxpool.Pool
+	provider *oidc.Provider
+	oauth    oauth2.Config
+	verifier *oidc.IDTokenVerifier
+	config   Config
 }
 
 type identityClaims struct {
@@ -82,18 +82,18 @@ func NewOIDC(ctx context.Context, pool *pgxpool.Pool, config Config) (*Service, 
 		return nil, fmt.Errorf("discover OIDC provider: %w", err)
 	}
 	oauthConfig := oauth2.Config{
-		ClientID: config.ClientID,
+		ClientID:     config.ClientID,
 		ClientSecret: config.ClientSecret,
-		Endpoint: provider.Endpoint(),
-		RedirectURL: config.RedirectURL,
-		Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
+		Endpoint:     provider.Endpoint(),
+		RedirectURL:  config.RedirectURL,
+		Scopes:       []string{oidc.ScopeOpenID, "profile", "email"},
 	}
 	return &Service{
-		pool: pool,
+		pool:     pool,
 		provider: provider,
-		oauth: oauthConfig,
+		oauth:    oauthConfig,
 		verifier: provider.Verifier(&oidc.Config{ClientID: config.ClientID}),
-		config: config,
+		config:   config,
 	}, nil
 }
 
@@ -202,7 +202,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		destination = "/"
 	}
 	parsed, parseErr := url.Parse(destination)
-	if parseErr != nil || (parsed.IsAbs() && (parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") || (s.config.CookieSecure && parsed.Scheme != "https")) ) || (!parsed.IsAbs() && parsed.Host != "") {
+	if parseErr != nil || (parsed.IsAbs() && (parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") || (s.config.CookieSecure && parsed.Scheme != "https"))) || (!parsed.IsAbs() && parsed.Host != "") {
 		http.Error(w, "Invalid application redirect configuration", http.StatusInternalServerError)
 		return
 	}
