@@ -19,5 +19,9 @@ TO procuraos_app;
 GRANT SELECT, INSERT ON auth_sessions TO procuraos_app;
 GRANT UPDATE (revoked_at) ON auth_sessions TO procuraos_app;
 
+-- Invitation tokens are stored only as hashes. The runtime can create invitations
+-- and change only acceptance/revocation state after creation.
+GRANT SELECT, INSERT ON organization_invitations TO procuraos_app;
+GRANT UPDATE (accepted_at, accepted_by, revoked_at) ON organization_invitations TO procuraos_app;
 -- Audit events are append-only for the application runtime role.
 GRANT SELECT, INSERT ON audit_events TO procuraos_app;
