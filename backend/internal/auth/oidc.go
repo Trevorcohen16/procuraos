@@ -336,7 +336,7 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 			} else {
 				_ = tx.Rollback(ctx)
 			}
-		} 
+		}
 		cancel()
 		revokeErr = txErr
 	}
