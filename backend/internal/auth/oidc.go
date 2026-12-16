@@ -71,6 +71,9 @@ func NewOIDC(ctx context.Context, pool *pgxpool.Pool, config Config) (*Service, 
 	if pool == nil {
 		return nil, errors.New("OIDC requires a database pool")
 	}
+	if err := validateAppRedirect(config.AppBaseURL, config.CookieSecure); err != nil {
+		return nil, fmt.Errorf("invalid application redirect configuration: %w", err)
+	}
 	if config.SessionCookie == "" {
 		config.SessionCookie = defaultSessionName
 	}
@@ -201,11 +204,6 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	if destination == "" {
 		destination = "/"
 	}
-	parsed, parseErr := url.Parse(destination)
-	if parseErr != nil || (parsed.IsAbs() && (parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") || (s.config.CookieSecure && parsed.Scheme != "https"))) || (!parsed.IsAbs() && parsed.Host != "") {
-		http.Error(w, "Invalid application redirect configuration", http.StatusInternalServerError)
-		return
-	}
 	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
@@ -319,11 +317,11 @@ func (s *Service) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
+	var revokeErr error
 	cookie, err := r.Cookie(s.config.SessionCookie)
 	if err == nil && cookie.Value != "" {
 		hash := sha256.Sum256([]byte(cookie.Value))
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		defer cancel()
 		tx, txErr := s.pool.Begin(ctx)
 		if txErr == nil {
 			_, txErr = tx.Exec(ctx, `SELECT set_config('app.session_token_hash', $1, true)`, hex.EncodeToString(hash[:]))
@@ -338,14 +336,45 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 			} else {
 				_ = tx.Rollback(ctx)
 			}
-		}
+		} 
+		cancel()
+		revokeErr = txErr
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: s.config.SessionCookie, Value: "", Path: "/", HttpOnly: true,
 		Secure: s.config.CookieSecure, SameSite: http.SameSiteLaxMode,
 		MaxAge: -1, Expires: time.Unix(1, 0),
 	})
+	if revokeErr != nil {
+		http.Error(w, "Unable to safely end session; please retry", http.StatusServiceUnavailable)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// validateAppRedirect rejects malformed or unsafe post-login destinations at startup,
+ // before an identity can be provisioned or a session can be issued.
+func validateAppRedirect(destination string, secureCookies bool) error {
+	if strings.TrimSpace(destination) == "" {
+		return nil
+	}
+	parsed, err := url.Parse(destination)
+	if err != nil {
+		return err
+	}
+	if parsed.IsAbs() {
+		if parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+			return errors.New("absolute redirect must use HTTP or HTTPS and include a host")
+		}
+		if secureCookies && parsed.Scheme != "https" {
+			return errors.New("secure cookies require an HTTPS application redirect")
+		}
+		return nil
+	}
+	if parsed.Host != "" || !strings.HasPrefix(destination, "/") || strings.HasPrefix(destination, "//") {
+		return errors.New("relative redirect must be a same-origin absolute path")
+	}
+	return nil
 }
 
 func (s *Service) setTransientCookie(w http.ResponseWriter, name, value string) {
