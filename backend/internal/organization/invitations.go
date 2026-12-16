@@ -215,6 +215,6 @@ func AcceptInvitation(ctx context.Context, pool *pgxpool.Pool, userID, token str
 	if err := tx.Commit(ctx); err != nil {
 		return Organization{}, fmt.Errorf("commit invitation acceptance: %w", err)
 	}
-	result.OrganizationID, result.Role = orgID, role
+	result.Role = role
 	return result, nil
 }
