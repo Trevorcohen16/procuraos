@@ -1,9 +1,9 @@
 package auth
 
 import (
-	"net/http"
-	"crypto/sha256"
 	"bytes"
+	"crypto/sha256"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
