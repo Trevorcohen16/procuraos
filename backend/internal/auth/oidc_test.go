@@ -53,10 +53,10 @@ func TestSessionTTLDefaults(t *testing.T) {
 
 func TestValidateAppRedirect(t *testing.T) {
 	tests := []struct {
-		name         string
-		destination  string
-		secure       bool
-		wantErr      bool
+		name        string
+		destination string
+		secure      bool
+		wantErr     bool
 	}{
 		{name: "empty uses root default"},
 		{name: "same-origin path", destination: "/dashboard"},
