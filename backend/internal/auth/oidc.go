@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,10 +16,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Trevorcohen16/procuraos/backend/internal/organization"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/Trevorcohen16/procuraos/backend/internal/organization"
 	"golang.org/x/oauth2"
 )
 
@@ -428,7 +427,6 @@ func newUUID() (string, error) {
 func constantEqual(a, b string) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
-
 
 // createInvitation is authenticated and derives the actor exclusively from
 // the verified server-side session context. The token is returned once over
