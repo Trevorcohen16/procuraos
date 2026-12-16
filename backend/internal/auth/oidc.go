@@ -353,7 +353,7 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 // validateAppRedirect rejects malformed or unsafe post-login destinations at startup,
- // before an identity can be provisioned or a session can be issued.
+// before an identity can be provisioned or a session can be issued.
 func validateAppRedirect(destination string, secureCookies bool) error {
 	if strings.TrimSpace(destination) == "" {
 		return nil
