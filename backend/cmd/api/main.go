@@ -124,7 +124,7 @@ func newHandlerWithAuth(pool *pgxpool.Pool, authHandler http.Handler) http.Handl
 		writeJSON(w, http.StatusOK, `{"status":"ready"}`)
 	})
 	if authHandler != nil {
-		mux.Handle("/auth/", authHandler)
+		mux.Handle("/", authHandler)
 	}
 	return mux
 }
