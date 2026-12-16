@@ -2,6 +2,8 @@ package auth
 
 import (
 	"net/http"
+	"crypto/sha256"
+	"bytes"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -46,5 +48,42 @@ func TestTransientCookieSecurityAttributes(t *testing.T) {
 func TestSessionTTLDefaults(t *testing.T) {
 	if 24*time.Hour <= 0 {
 		t.Fatal("invalid default session TTL")
+	}
+}
+
+func TestValidateAppRedirect(t *testing.T) {
+	tests := []struct {
+		name         string
+		destination  string
+		secure       bool
+		wantErr      bool
+	}{
+		{name: "empty uses root default"},
+		{name: "same-origin path", destination: "/dashboard"},
+		{name: "https destination", destination: "https://app.example.com", secure: true},
+		{name: "http allowed only without secure cookies", destination: "http://localhost:3000", secure: false},
+		{name: "http rejected with secure cookies", destination: "http://app.example.com", secure: true, wantErr: true},
+		{name: "protocol-relative rejected", destination: "//evil.example.com", wantErr: true},
+		{name: "relative path rejected", destination: "dashboard", wantErr: true},
+		{name: "unsupported scheme rejected", destination: "javascript:alert(1)", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateAppRedirect(tt.destination, tt.secure)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("validateAppRedirect(%q, %t) error = %v, wantErr %t", tt.destination, tt.secure, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestSessionHashMatchesRawToken(t *testing.T) {
+	raw, hash, err := newSessionToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sha256.Sum256([]byte(raw))
+	if !bytes.Equal(hash, want[:]) {
+		t.Fatal("stored session hash does not match SHA-256 of the browser token")
 	}
 }
