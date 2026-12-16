@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/Trevorcohen16/procuraos/backend/internal/organization"
 	"golang.org/x/oauth2"
 )
 
@@ -106,6 +108,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /auth/callback", s.callback)
 	mux.HandleFunc("POST /auth/logout", s.logout)
 	mux.Handle("GET /auth/me", s.requireSession(http.HandlerFunc(s.me)))
+	mux.Handle("POST /organizations/{orgID}/invitations", s.requireSession(http.HandlerFunc(s.createInvitation)))
+	mux.Handle("POST /invitations/accept", s.requireSession(http.HandlerFunc(s.acceptInvitation)))
 	return mux
 }
 
@@ -423,4 +427,72 @@ func newUUID() (string, error) {
 
 func constantEqual(a, b string) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+
+// createInvitation is authenticated and derives the actor exclusively from
+// the verified server-side session context. The token is returned once over
+// the authenticated HTTPS API until an email delivery provider is configured.
+func (s *Service) createInvitation(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	var input struct {
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&input); err != nil {
+		http.Error(w, "Invalid invitation request", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	invitation, err := organization.CreateInvitation(ctx, s.pool, organization.CreateInvitationInput{
+		ActorUserID: userID, OrganizationID: r.PathValue("orgID"),
+		Email: input.Email, Role: input.Role,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, organization.ErrInvitationForbidden):
+			http.Error(w, "You are not allowed to invite members", http.StatusForbidden)
+		case errors.Is(err, organization.ErrInvalidInviteRole):
+			http.Error(w, "Invalid invitation role", http.StatusBadRequest)
+		default:
+			http.Error(w, "Unable to create invitation", http.StatusBadRequest)
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"id": invitation.ID, "organization_id": invitation.OrganizationID,
+		"email": invitation.Email, "role": invitation.Role,
+		"expires_at": invitation.ExpiresAt, "token": invitation.Token,
+	})
+}
+
+func (s *Service) acceptInvitation(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	var input struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&input); err != nil {
+		http.Error(w, "Invalid invitation request", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	org, err := organization.AcceptInvitation(ctx, s.pool, userID, input.Token)
+	if err != nil {
+		switch {
+		case errors.Is(err, organization.ErrInvitationEmailMismatch):
+			http.Error(w, "Sign in with the verified email address that received this invitation", http.StatusForbidden)
+		case errors.Is(err, organization.ErrInvalidInvitation):
+			http.Error(w, "Invitation is invalid, expired, revoked or already used", http.StatusGone)
+		default:
+			http.Error(w, "Unable to accept invitation", http.StatusBadRequest)
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(org)
 }
