@@ -54,14 +54,14 @@ func main() {
 		}
 		authCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		service, err := auth.NewOIDC(authCtx, pool, auth.Config{
-			IssuerURL: os.Getenv("OIDC_ISSUER_URL"),
-			ClientID: os.Getenv("OIDC_CLIENT_ID"),
-			ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
-			RedirectURL: os.Getenv("OIDC_REDIRECT_URL"),
-			AppBaseURL: os.Getenv("APP_BASE_URL"),
+			IssuerURL:     os.Getenv("OIDC_ISSUER_URL"),
+			ClientID:      os.Getenv("OIDC_CLIENT_ID"),
+			ClientSecret:  os.Getenv("OIDC_CLIENT_SECRET"),
+			RedirectURL:   os.Getenv("OIDC_REDIRECT_URL"),
+			AppBaseURL:    os.Getenv("APP_BASE_URL"),
 			SessionCookie: env("SESSION_COOKIE_NAME", "procuraos_session"),
-			SessionTTL: ttl,
-			CookieSecure: cookieSecure,
+			SessionTTL:    ttl,
+			CookieSecure:  cookieSecure,
 		})
 		cancel()
 		if err != nil {
@@ -75,8 +75,8 @@ func main() {
 	}
 
 	server := &http.Server{
-		Addr: ":" + port,
-		Handler: requestLogger(logger, newHandlerWithAuth(pool, authHandler)),
+		Addr:              ":" + port,
+		Handler:           requestLogger(logger, newHandlerWithAuth(pool, authHandler)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
