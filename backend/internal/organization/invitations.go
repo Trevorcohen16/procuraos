@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -59,7 +60,8 @@ func CreateInvitation(ctx context.Context, pool *pgxpool.Pool, input CreateInvit
 	if actorID == "" {
 		return result, ErrMissingUserID
 	}
-	if orgID == "" || email == "" || !strings.Contains(email, "@") {
+	parsedEmail, parseErr := mail.ParseAddress(email)
+	if orgID == "" || parseErr != nil || parsedEmail.Address != email {
 		return result, errors.New("organization and valid invite email are required")
 	}
 	if _, ok := inviteRoles[role]; !ok {
@@ -157,12 +159,13 @@ func AcceptInvitation(ctx context.Context, pool *pgxpool.Pool, userID, token str
 	}
 
 	var invitedEmail, role string
+	var invitationID string
 	err = tx.QueryRow(ctx, `
-		SELECT email, role FROM organization_invitations
+		SELECT id::text, email, role FROM organization_invitations
 		WHERE token_hash = decode($1, 'hex')
 		  AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()
 		FOR UPDATE
-	`, hex.EncodeToString(hash[:])).Scan(&invitedEmail, &role)
+	`, hex.EncodeToString(hash[:])).Scan(&invitationID, &invitedEmail, &role)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return result, ErrInvalidInvitation
@@ -208,8 +211,8 @@ func AcceptInvitation(ctx context.Context, pool *pgxpool.Pool, userID, token str
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_events (organization_id, actor_user_id, action, entity_type, entity_id)
-		VALUES ($1::uuid, $2::uuid, 'organization.invitation_accepted', 'organization_invitation', NULL)
-	`, orgID, userID); err != nil {
+		VALUES ($1::uuid, $2::uuid, 'organization.invitation_accepted', 'organization_invitation', $3::uuid)
+	`, orgID, userID, invitationID); err != nil {
 		return Organization{}, fmt.Errorf("audit invitation acceptance: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
