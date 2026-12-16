@@ -2,7 +2,7 @@
 
 **Product:** Open-core procurement and supplier management platform  
 **Repository:** `Trevorcohen16/procuraos`  
-**Current phase:** Authentication foundation — tenant and organization services are implemented and CI is green; OIDC identity/session schema and verified identity lookup policy are implemented; protocol handlers are next.
+**Current phase:** Authentication foundation verified by CI; Phase 6 organization access and invitation foundations are underway.
 
 This is the source of truth for project progress. Update it after each meaningful milestone. Status describes implementation, not merely planned work.
 
@@ -28,8 +28,8 @@ The Community edition must remain independently useful. Tenant isolation, secure
 | 2 | PostgreSQL identity schema, tenant isolation, RLS and SQLC foundation | ✅ Implemented |
 | 3 | Safe tenant transaction helper and cross-tenant tests | ✅ Implemented and CI-verified |
 | 4 | Organization creation, initial owner membership, audit event and organization listing | ✅ Implemented and CI-verified |
-| 5 | Authentication: OIDC login, callback, verified identity and secure sessions | 🟡 In progress — OIDC discovery, authorization-code login/callback with state + nonce + PKCE, verified ID-token checks, issuer/subject provisioning, hashed sessions, session lookup middleware and logout are implemented; automated DB-backed auth verification and production provider setup remain |
-| 6 | Organization selection, invitations, membership lifecycle, branches and departments | 🟡 Partially started |
+| 5 | Authentication: OIDC login, callback, verified identity and secure sessions | ✅ Implemented and CI-verified — OIDC discovery, authorization-code login/callback with state + nonce + PKCE, verified ID-token checks, issuer/subject provisioning, hashed sessions, session lookup middleware, logout and redirect validation pass CI; production provider setup remains |
+| 6 | Organization selection, invitations, membership lifecycle, branches and departments | 🟡 In progress — invitation schema, token-hash lookup policy and least-privilege runtime grants added; API workflows and membership safeguards remain |
 | 7 | RBAC and server-side authorization policies | ⬜ Planned |
 | 8 | Supplier profiles, contacts, documents and verification | ⬜ Planned |
 | 9 | Purchase requests, line items, attachments and lifecycle | ⬜ Planned |
@@ -59,4 +59,9 @@ The Community edition must remain independently useful. Tenant isolation, secure
 - Unit and PostgreSQL integration tests; latest full CI run #70 passed, including all three ordered database migrations, restricted runtime-role grants, SQLC generation, Go formatting, backend tests, frontend typecheck and production build.
 - Product, database, architecture, and ADR documentation.
 
-### Current status / verification gate\n\nThe previous formatting failure was traced to `backend/internal/tenantdb/transaction_test.go` and fixed. **CI run #63 passed in full:** SQLC generation, Go formatting, backend unit/integration tests, frontend typecheck and production build. Authentication handlers now implement provider discovery, OAuth authorization-code login with state, nonce and PKCE, ID-token signature/issuer/audience/expiry verification through `go-oidc`, verified-email enforcement, stable issuer/subject identity provisioning, opaque random sessions stored only as SHA-256 hashes, session validation and logout. A narrowly scoped RLS policy resolves sessions by a transaction-local hash; no raw session token is stored in PostgreSQL. The runtime database role can resolve sessions by hash and update only the `revoked_at` column; broad session-row updates are explicitly removed. The last verified full CI run remains #70; CI for this authentication implementation is pending.\n
+### Current status / verification gate
+
+**CI run #97 passed in full** on commit `7c27fa8`: database migrations, restricted runtime-role setup, SQLC generation, Go formatting, backend tests, frontend typecheck and production build. The OIDC authentication foundation is now marked implemented and CI-verified; configuring a real identity provider remains a deployment task.
+
+Phase 6 has started with migration `000006_organization_invitations`. Invitation records store only SHA-256 token hashes, constrain inviteable roles (no owner role), track expiry/acceptance/revocation, and expose token-based lookup through a dedicated transaction-local RLS setting. Runtime grants permit invitation creation and updates only to acceptance/revocation columns. The next implementation steps are the HTTP invitation lifecycle, verified-email acceptance, membership administration with last-owner protection, organization selection/membership verification, and branch/department operations. Do not expose tenant routes until organization membership is verified server-side and the tenant context is installed from that verified membership.
+
