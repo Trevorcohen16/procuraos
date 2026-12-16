@@ -108,6 +108,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /auth/logout", s.logout)
 	mux.Handle("GET /auth/me", s.requireSession(http.HandlerFunc(s.me)))
 	mux.Handle("POST /organizations/{orgID}/invitations", s.requireSession(http.HandlerFunc(s.createInvitation)))
+	mux.Handle("GET /organizations/{orgID}/invitations", s.requireSession(http.HandlerFunc(s.listInvitations)))
+	mux.Handle("DELETE /organizations/{orgID}/invitations/{invitationID}", s.requireSession(http.HandlerFunc(s.revokeInvitation)))
 	mux.Handle("POST /invitations/accept", s.requireSession(http.HandlerFunc(s.acceptInvitation)))
 	return mux
 }
@@ -495,4 +497,44 @@ func (s *Service) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(org)
+}
+
+
+// listInvitations exposes invitation metadata to active organization owners/admins.
+// The organization service never returns token hashes or raw invitation tokens.
+func (s *Service) listInvitations(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	items, err := organization.ListInvitations(ctx, s.pool, userID, r.PathValue("orgID"))
+	if err != nil {
+		if errors.Is(err, organization.ErrInvitationForbidden) {
+			http.Error(w, "You are not allowed to view organization invitations", http.StatusForbidden)
+			return
+		}
+		http.Error(w, "Unable to list organization invitations", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"invitations": items})
+}
+
+// revokeInvitation revokes only pending invitations and records an audit event.
+func (s *Service) revokeInvitation(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	err := organization.RevokeInvitation(ctx, s.pool, userID, r.PathValue("orgID"), r.PathValue("invitationID"))
+	if err != nil {
+		switch {
+		case errors.Is(err, organization.ErrInvitationForbidden):
+			http.Error(w, "You are not allowed to revoke organization invitations", http.StatusForbidden)
+		case errors.Is(err, organization.ErrInvalidInvitation):
+			http.Error(w, "Invitation is not pending or cannot be found", http.StatusConflict)
+		default:
+			http.Error(w, "Unable to revoke organization invitation", http.StatusBadRequest)
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
