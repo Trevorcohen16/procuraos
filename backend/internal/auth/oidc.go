@@ -111,6 +111,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("GET /organizations/{orgID}/invitations", s.requireSession(http.HandlerFunc(s.listInvitations)))
 	mux.Handle("DELETE /organizations/{orgID}/invitations/{invitationID}", s.requireSession(http.HandlerFunc(s.revokeInvitation)))
 	mux.Handle("POST /invitations/accept", s.requireSession(http.HandlerFunc(s.acceptInvitation)))
+	mux.Handle("PATCH /organizations/{orgID}/memberships/{memberID}", s.requireSession(http.HandlerFunc(s.updateMembership)))
 	return mux
 }
 
@@ -429,6 +430,43 @@ func newUUID() (string, error) {
 func constantEqual(a, b string) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
+
+
+func (s *Service) updateMembership(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	var input struct {
+		Role   string `json:"role"`
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&input); err != nil {
+		http.Error(w, "Invalid membership update", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	membership, err := organization.UpdateMembership(ctx, s.pool, organization.UpdateMembershipInput{
+		ActorUserID: userID, OrganizationID: r.PathValue("orgID"),
+		MemberUserID: r.PathValue("memberID"), Role: input.Role, Status: input.Status,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, organization.ErrMembershipForbidden):
+			http.Error(w, "You are not allowed to manage this membership", http.StatusForbidden)
+		case errors.Is(err, organization.ErrLastActiveOwner):
+			http.Error(w, "The organization must retain at least one active owner", http.StatusConflict)
+		case errors.Is(err, organization.ErrMembershipNotFound):
+			http.Error(w, "Organization membership not found", http.StatusNotFound)
+		case errors.Is(err, organization.ErrInvalidMembershipChange):
+			http.Error(w, "Invalid membership role or status", http.StatusBadRequest)
+		default:
+			http.Error(w, "Unable to update organization membership", http.StatusBadRequest)
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(membership)
+}
+
 
 // createInvitation is authenticated and derives the actor exclusively from
 // the verified server-side session context. The token is returned once over
