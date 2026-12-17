@@ -107,6 +107,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /auth/callback", s.callback)
 	mux.HandleFunc("POST /auth/logout", s.logout)
 	mux.Handle("GET /auth/me", s.requireSession(http.HandlerFunc(s.me)))
+	mux.Handle("GET /organizations", s.requireSession(http.HandlerFunc(s.listOrganizations)))
 	mux.Handle("POST /organizations/{orgID}/invitations", s.requireSession(http.HandlerFunc(s.createInvitation)))
 	mux.Handle("GET /organizations/{orgID}/invitations", s.requireSession(http.HandlerFunc(s.listInvitations)))
 	mux.Handle("DELETE /organizations/{orgID}/invitations/{invitationID}", s.requireSession(http.HandlerFunc(s.revokeInvitation)))
@@ -429,6 +430,19 @@ func newUUID() (string, error) {
 
 func constantEqual(a, b string) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func (s *Service) listOrganizations(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	items, err := organization.ListForUser(ctx, s.pool, userID)
+	if err != nil {
+		http.Error(w, "Unable to list your organizations", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"organizations": items})
 }
 
 func (s *Service) updateMembership(w http.ResponseWriter, r *http.Request) {
