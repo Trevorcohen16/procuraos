@@ -431,7 +431,6 @@ func constantEqual(a, b string) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-
 func (s *Service) updateMembership(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(userIDContextKey).(string)
 	var input struct {
@@ -466,7 +465,6 @@ func (s *Service) updateMembership(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(membership)
 }
-
 
 // createInvitation is authenticated and derives the actor exclusively from
 // the verified server-side session context. The token is returned once over
@@ -536,7 +534,6 @@ func (s *Service) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(org)
 }
-
 
 // listInvitations exposes invitation metadata to active organization owners/admins.
 // The organization service never returns token hashes or raw invitation tokens.
