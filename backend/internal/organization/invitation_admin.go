@@ -11,12 +11,12 @@ import (
 )
 
 type InvitationSummary struct {
-	ID        string  `json:"id"`
-	Email     string  `json:"email"`
-	Role      string  `json:"role"`
-	ExpiresAt string  `json:"expires_at"`
-	CreatedAt string  `json:"created_at"`
-	Status    string  `json:"status"`
+	ID        string `json:"id"`
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+	ExpiresAt string `json:"expires_at"`
+	CreatedAt string `json:"created_at"`
+	Status    string `json:"status"`
 }
 
 func invitationAdminContext(ctx context.Context, tx pgx.Tx, actorID, orgID string) error {
