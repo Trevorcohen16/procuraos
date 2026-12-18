@@ -14,8 +14,8 @@ import (
 var (
 	ErrMembershipForbidden     = errors.New("you are not allowed to manage this membership")
 	ErrMembershipNotFound      = errors.New("organization membership was not found")
-	ErrLastActiveOwner          = errors.New("an organization must retain at least one active owner")
-	ErrInvalidMembershipChange  = errors.New("a valid role or status change is required")
+	ErrLastActiveOwner         = errors.New("an organization must retain at least one active owner")
+	ErrInvalidMembershipChange = errors.New("a valid role or status change is required")
 )
 
 type UpdateMembershipInput struct {
