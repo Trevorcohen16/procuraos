@@ -43,3 +43,28 @@ func TestValidSupplierStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateSupplierContact(t *testing.T) {
+	tests := []struct {
+		name, contactName, title, email, phone string
+		wantErr bool
+	}{
+		{name: "valid minimal", contactName: "Jane Doe"},
+		{name: "valid email", contactName: "Jane Doe", email: "jane@example.com"},
+		{name: "missing name", email: "jane@example.com", wantErr: true},
+		{name: "invalid email", contactName: "Jane Doe", email: "not-an-email", wantErr: true},
+		{name: "oversized title", contactName: "Jane Doe", title: string(make([]byte, 121)), wantErr: true},
+		{name: "oversized phone", contactName: "Jane Doe", phone: string(make([]byte, 51)), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateContact(tt.contactName, tt.title, tt.email, tt.phone)
+			if tt.wantErr && !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("validateContact() error = %v, want ErrInvalidInput", err)
+			}
+			if !tt.wantErr && err != nil {
+				t.Fatalf("validateContact() error = %v, want nil", err)
+			}
+		})
+	}
+}
