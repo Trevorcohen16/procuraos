@@ -2,7 +2,7 @@
 
 **Product:** Open-core procurement and supplier management platform  
 **Repository:** `Trevorcohen16/procuraos`  
-**Current phase:** Authentication foundation verified by CI; Phase 6 organization access and invitation foundations are underway.
+**Current phase:** Phase 7 authorization is implemented for the organization-management endpoints; Phase 8 supplier management has started.
 
 This is the source of truth for project progress. Update it after each meaningful milestone. Status describes implementation, not merely planned work.
 
@@ -29,9 +29,9 @@ The Community edition must remain independently useful. Tenant isolation, secure
 | 3 | Safe tenant transaction helper and cross-tenant tests | ✅ Implemented and CI-verified |
 | 4 | Organization creation, initial owner membership, audit event and organization listing | ✅ Implemented and CI-verified |
 | 5 | Authentication: OIDC login, callback, verified identity and secure sessions | ✅ Implemented and CI-verified — OIDC discovery, authorization-code login/callback with state + nonce + PKCE, verified ID-token checks, issuer/subject provisioning, hashed sessions, session lookup middleware, logout and redirect validation pass CI; production provider setup remains |
-| 6 | Organization selection, invitations, membership lifecycle, branches and departments | 🟡 In progress — invitation schema and least-privilege grants are CI-verified; invitation create/accept/list/revoke workflows and authenticated endpoints are implemented. Acceptance requires the verified matching email and atomically creates membership plus audit. Membership updates now support role/status changes through an authenticated PATCH endpoint, with owner/admin checks, organization-level advisory locking, last-active-owner protection, and audit events. New membership management changes are awaiting CI. Organization selection, membership listing, invitations email delivery, and branch/department operations remain |
-| 7 | RBAC and server-side authorization policies | ⬜ Planned |
-| 8 | Supplier profiles, contacts, documents and verification | ⬜ Planned |
+| 6 | Organization selection, invitations, membership lifecycle, branches and departments | 🟡 In progress — invitation schema and least-privilege grants, invitation workflows, membership listing and updates, and verified organization access are implemented; CI passes. Organization selection, invitation email delivery, and branch/department operations remain |
+| 7 | RBAC and server-side authorization policies | 🟡 In progress — baseline role-permission map and authenticated organization permission middleware are implemented and CI-verified for membership and invitation routes; supplier routes now use the same enforcement. Broader endpoint coverage and policy integration tests remain |
+| 8 | Supplier profiles, contacts, documents and verification | 🟡 In progress — tenant-scoped supplier create/list service and authorized API endpoints are implemented; validation and audit-on-create are included. Integration tests, update/status lifecycle, contacts and document verification remain |
 | 9 | Purchase requests, line items, attachments and lifecycle | ⬜ Planned |
 | 10 | Configurable approval workflows and delegation | ⬜ Planned |
 | 11 | Budget allocations, commitments and concurrency-safe controls | ⬜ Planned |
@@ -61,7 +61,7 @@ The Community edition must remain independently useful. Tenant isolation, secure
 
 ### Current status / verification gate
 
-**CI run #97 passed in full** on commit `7c27fa8`: database migrations, restricted runtime-role setup, SQLC generation, Go formatting, backend tests, frontend typecheck and production build. The OIDC authentication foundation is now marked implemented and CI-verified; configuring a real identity provider remains a deployment task.
+**Latest CI passed in full** on commit `236f90c`: database migrations, restricted runtime-role setup, SQLC generation, Go formatting, backend tests, frontend typecheck and production build. OIDC authentication and the latest membership listing/access changes are CI-verified; configuring a real identity provider remains a deployment task. Supplier service and API changes are newer and await their first CI run.
 
 Phase 6 has started with migration `000006_organization_invitations`. Invitation records store only SHA-256 token hashes, constrain inviteable roles (no owner role), track expiry/acceptance/revocation, and expose token-based lookup through a dedicated transaction-local RLS setting. Runtime grants permit invitation creation and updates only to acceptance/revocation columns. The service-layer workflows create invitations only for active owners/admins and accept them only for a signed-in account with a verified matching email; invitation claim, membership creation and audit event share one transaction. Authenticated HTTP endpoints now expose invite creation and acceptance. The invite-creation endpoint returns the one-time token only to the authenticated inviter, with no-store cache headers; this is a temporary integration boundary until an email delivery adapter is configured. Basic input validation tests have been added. Invitation listing is capped at 100 recent records and returns status metadata only; revocation locks the pending invitation, changes only its revocation timestamp and writes an audit event in the same transaction. Latest membership administration CI is pending. Next: organization selection/membership verification, organization membership listing and branch/department operations; then introduce the provider-neutral email delivery adapter. Do not expose tenant routes until organization membership is verified server-side and the tenant context is installed from that verified membership.
 
