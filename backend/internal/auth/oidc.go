@@ -814,44 +814,57 @@ func (s *Service) revokeInvitation(w http.ResponseWriter, r *http.Request) {
 func (s *Service) updateSupplierContact(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(userIDContextKey).(string)
 	var input struct {
-		Name string `json:"name"`
-		Title string `json:"title"`
-		Email string `json:"email"`
-		Phone string `json:"phone"`
-		IsPrimary bool `json:"is_primary"`
+		Name      string `json:"name"`
+		Title     string `json:"title"`
+		Email     string `json:"email"`
+		Phone     string `json:"phone"`
+		IsPrimary bool   `json:"is_primary"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&input); err != nil {
-		http.Error(w, "Invalid supplier contact", http.StatusBadRequest); return
+		http.Error(w, "Invalid supplier contact", http.StatusBadRequest)
+		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second); defer cancel()
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
 	item, err := supplier.UpdateContact(ctx, s.pool, supplier.UpdateContactInput{
-		ActorUserID:userID, OrganizationID:r.PathValue("orgID"), SupplierID:r.PathValue("supplierID"),
-		ContactID:r.PathValue("contactID"), Name:input.Name, Title:input.Title, Email:input.Email,
-		Phone:input.Phone, IsPrimary:input.IsPrimary,
+		ActorUserID: userID, OrganizationID: r.PathValue("orgID"), SupplierID: r.PathValue("supplierID"),
+		ContactID: r.PathValue("contactID"), Name: input.Name, Title: input.Title, Email: input.Email,
+		Phone: input.Phone, IsPrimary: input.IsPrimary,
 	})
 	if err != nil {
 		switch {
-		case errors.Is(err, supplier.ErrInvalidInput): http.Error(w, "Supplier contact details are invalid", http.StatusBadRequest)
-		case errors.Is(err, supplier.ErrContactNotFound), errors.Is(err, supplier.ErrSupplierNotFound): http.Error(w, "Supplier contact not found", http.StatusNotFound)
-		case errors.Is(err, supplier.ErrPrimaryContactExists): http.Error(w, "This supplier already has a primary contact", http.StatusConflict)
-		case errors.Is(err, tenantdb.ErrOrganizationAccessDenied): http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
-		default: http.Error(w, "Unable to update supplier contact", http.StatusServiceUnavailable)
+		case errors.Is(err, supplier.ErrInvalidInput):
+			http.Error(w, "Supplier contact details are invalid", http.StatusBadRequest)
+		case errors.Is(err, supplier.ErrContactNotFound), errors.Is(err, supplier.ErrSupplierNotFound):
+			http.Error(w, "Supplier contact not found", http.StatusNotFound)
+		case errors.Is(err, supplier.ErrPrimaryContactExists):
+			http.Error(w, "This supplier already has a primary contact", http.StatusConflict)
+		case errors.Is(err, tenantdb.ErrOrganizationAccessDenied):
+			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
+		default:
+			http.Error(w, "Unable to update supplier contact", http.StatusServiceUnavailable)
 		}
 		return
 	}
-	w.Header().Set("Content-Type", "application/json"); _ = json.NewEncoder(w).Encode(item)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(item)
 }
 
 func (s *Service) deleteSupplierContact(w http.ResponseWriter, r *http.Request) {
 	userID, _ := r.Context().Value(userIDContextKey).(string)
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second); defer cancel()
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
 	err := supplier.DeleteContact(ctx, s.pool, userID, r.PathValue("orgID"), r.PathValue("supplierID"), r.PathValue("contactID"))
 	if err != nil {
 		switch {
-		case errors.Is(err, supplier.ErrInvalidInput): http.Error(w, "Invalid supplier contact", http.StatusBadRequest)
-		case errors.Is(err, supplier.ErrContactNotFound), errors.Is(err, supplier.ErrSupplierNotFound): http.Error(w, "Supplier contact not found", http.StatusNotFound)
-		case errors.Is(err, tenantdb.ErrOrganizationAccessDenied): http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
-		default: http.Error(w, "Unable to delete supplier contact", http.StatusServiceUnavailable)
+		case errors.Is(err, supplier.ErrInvalidInput):
+			http.Error(w, "Invalid supplier contact", http.StatusBadRequest)
+		case errors.Is(err, supplier.ErrContactNotFound), errors.Is(err, supplier.ErrSupplierNotFound):
+			http.Error(w, "Supplier contact not found", http.StatusNotFound)
+		case errors.Is(err, tenantdb.ErrOrganizationAccessDenied):
+			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
+		default:
+			http.Error(w, "Unable to delete supplier contact", http.StatusServiceUnavailable)
 		}
 		return
 	}
