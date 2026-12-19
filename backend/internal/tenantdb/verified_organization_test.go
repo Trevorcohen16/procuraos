@@ -21,10 +21,11 @@ func TestWithVerifiedOrganizationTransactionValidatesBeforeDatabaseAccess(t *tes
 		wantErr   error
 	}{
 		{
-			name:    "nil pool",
-			userID:  "user-id",
-			orgID:   "organization-id",
-			wantErr: ErrNilPool,
+			name:      "nil pool",
+			userID:    "user-id",
+			orgID:     "organization-id",
+			operation: operation,
+			wantErr:   ErrNilPool,
 		},
 		{
 			name:      "missing user",
