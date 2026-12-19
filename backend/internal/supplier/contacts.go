@@ -3,7 +3,6 @@ package supplier
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
@@ -43,15 +42,8 @@ func CreateContact(ctx context.Context, pool *pgxpool.Pool, input CreateContactI
 	input.Phone = strings.TrimSpace(input.Phone)
 	if pool == nil || strings.TrimSpace(input.ActorUserID) == "" ||
 		strings.TrimSpace(input.OrganizationID) == "" || strings.TrimSpace(input.SupplierID) == "" ||
-		input.Name == "" || len(input.Name) > 200 || len(input.Title) > 120 ||
-		len(input.Email) > 254 || len(input.Phone) > 50 {
+		validateContact(input.Name, input.Title, input.Email, input.Phone) != nil {
 		return result, ErrInvalidInput
-	}
-	if input.Email != "" {
-		address, err := mail.ParseAddress(input.Email)
-		if err != nil || address.Address != input.Email {
-			return result, ErrInvalidInput
-		}
 	}
 
 	err := tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, input.ActorUserID, input.OrganizationID, func(tx pgx.Tx) error {
@@ -92,6 +84,18 @@ func ListContacts(ctx context.Context, pool *pgxpool.Pool, actorID, organization
 	}
 	var items []Contact
 	err := tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, actorID, organizationID, func(tx pgx.Tx) error {
+		var supplierExists bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM suppliers
+				WHERE id = $1::uuid AND organization_id = $2::uuid
+			)
+		`, supplierID, organizationID).Scan(&supplierExists); err != nil {
+			return fmt.Errorf("verify supplier for contacts: %w", err)
+		}
+		if !supplierExists {
+			return ErrSupplierNotFound
+		}
 		rows, err := tx.Query(ctx, `
 			SELECT id::text, supplier_id::text, name, coalesce(title, ''),
 			       coalesce(email, ''), coalesce(phone, ''), is_primary
@@ -115,10 +119,21 @@ func ListContacts(ctx context.Context, pool *pgxpool.Pool, actorID, organization
 		return rows.Err()
 	})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrSupplierNotFound
-		}
 		return nil, err
 	}
 	return items, nil
+}
+
+func validateContact(name, title, email, phone string) error {
+	if strings.TrimSpace(name) == "" || len(name) > 200 ||
+		len(title) > 120 || len(email) > 254 || len(phone) > 50 {
+		return ErrInvalidInput
+	}
+	if email != "" {
+		address, err := mail.ParseAddress(email)
+		if err != nil || address.Address != email {
+			return ErrInvalidInput
+		}
+	}
+	return nil
 }
