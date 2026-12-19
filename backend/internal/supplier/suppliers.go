@@ -142,3 +142,88 @@ func validate(input CreateInput) error {
 	}
 	return nil
 }
+
+
+type UpdateInput struct {
+	ActorUserID    string
+	OrganizationID string
+	SupplierID     string
+	Name               string
+	RegistrationNumber string
+	TaxNumber          string
+	Email              string
+	Phone              string
+	Website            string
+	Status             string
+}
+
+// Update changes supplier details and lifecycle status atomically with its audit event.
+func Update(ctx context.Context, pool *pgxpool.Pool, input UpdateInput) (Supplier, error) {
+	var result Supplier
+	if pool == nil || strings.TrimSpace(input.ActorUserID) == "" ||
+		strings.TrimSpace(input.OrganizationID) == "" || strings.TrimSpace(input.SupplierID) == "" {
+		return result, ErrInvalidInput
+	}
+	createInput := CreateInput{
+		Name: input.Name, RegistrationNumber: input.RegistrationNumber,
+		TaxNumber: input.TaxNumber, Email: input.Email, Phone: input.Phone, Website: input.Website,
+	}
+	createInput.Name = strings.TrimSpace(createInput.Name)
+	createInput.RegistrationNumber = strings.TrimSpace(createInput.RegistrationNumber)
+	createInput.TaxNumber = strings.TrimSpace(createInput.TaxNumber)
+	createInput.Email = strings.ToLower(strings.TrimSpace(createInput.Email))
+	createInput.Phone = strings.TrimSpace(createInput.Phone)
+	createInput.Website = strings.TrimSpace(createInput.Website)
+	input.Status = strings.TrimSpace(input.Status)
+	if validate(createInput) != nil || !validStatus(input.Status) {
+		return result, ErrInvalidInput
+	}
+
+	err := tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, input.ActorUserID, input.OrganizationID, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			UPDATE suppliers
+			SET name = $3, registration_number = nullif($4, ''),
+			    tax_number = nullif($5, ''), email = nullif($6, ''),
+			    phone = nullif($7, ''), website = nullif($8, ''),
+			    status = $9, updated_at = now()
+			WHERE organization_id = $1::uuid AND id = $2::uuid
+			RETURNING id::text, name, coalesce(registration_number, ''),
+			          coalesce(tax_number, ''), coalesce(email, ''),
+			          coalesce(phone, ''), coalesce(website, ''), status
+		`, input.OrganizationID, input.SupplierID, createInput.Name,
+			createInput.RegistrationNumber, createInput.TaxNumber, createInput.Email,
+			createInput.Phone, createInput.Website, input.Status).Scan(
+			&result.ID, &result.Name, &result.RegistrationNumber, &result.TaxNumber,
+			&result.Email, &result.Phone, &result.Website, &result.Status,
+		)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrSupplierNotFound
+			}
+			return fmt.Errorf("update supplier: %w", err)
+		}
+		metadata, _ := json.Marshal(map[string]string{"name": result.Name, "status": result.Status})
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO audit_events (organization_id, actor_user_id, action, entity_type, entity_id, metadata)
+			VALUES ($1::uuid, $2::uuid, 'supplier.updated', 'supplier', $3::uuid, $4::jsonb)
+		`, input.OrganizationID, input.ActorUserID, result.ID, string(metadata)); err != nil {
+			return fmt.Errorf("audit supplier update: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Supplier{}, err
+	}
+	return result, nil
+}
+
+var ErrSupplierNotFound = errors.New("supplier not found")
+
+func validStatus(status string) bool {
+	switch status {
+	case "pending", "active", "suspended", "rejected":
+		return true
+	default:
+		return false
+	}
+}
