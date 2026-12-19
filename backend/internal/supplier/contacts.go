@@ -13,13 +13,13 @@ import (
 )
 
 type Contact struct {
-	ID        string `json:"id"`
+	ID         string `json:"id"`
 	SupplierID string `json:"supplier_id"`
-	Name      string `json:"name"`
-	Title     string `json:"title,omitempty"`
-	Email     string `json:"email,omitempty"`
-	Phone     string `json:"phone,omitempty"`
-	IsPrimary bool   `json:"is_primary"`
+	Name       string `json:"name"`
+	Title      string `json:"title,omitempty"`
+	Email      string `json:"email,omitempty"`
+	Phone      string `json:"phone,omitempty"`
+	IsPrimary  bool   `json:"is_primary"`
 }
 
 type CreateContactInput struct {
