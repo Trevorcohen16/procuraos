@@ -3,6 +3,7 @@ package supplier
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/Trevorcohen16/procuraos/backend/internal/tenantdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Contact struct {
@@ -21,6 +23,11 @@ type Contact struct {
 	Phone      string `json:"phone,omitempty"`
 	IsPrimary  bool   `json:"is_primary"`
 }
+
+var (
+	ErrContactNotFound = fmt.Errorf("supplier contact not found")
+	ErrPrimaryContactExists = fmt.Errorf("supplier already has a primary contact")
+)
 
 type CreateContactInput struct {
 	ActorUserID    string
@@ -59,6 +66,13 @@ func CreateContact(ctx context.Context, pool *pgxpool.Pool, input CreateContactI
 			&result.Email, &result.Phone, &result.IsPrimary,
 		)
 		if err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "supplier_contacts_one_primary_per_supplier" {
+				return ErrPrimaryContactExists
+			}
+			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+				return ErrSupplierNotFound
+			}
 			return fmt.Errorf("insert supplier contact: %w", err)
 		}
 		metadata, _ := json.Marshal(map[string]string{"name": result.Name, "supplier_id": result.SupplierID})
@@ -136,4 +150,75 @@ func validateContact(name, title, email, phone string) error {
 		}
 	}
 	return nil
+}
+
+type UpdateContactInput struct {
+	ActorUserID, OrganizationID, SupplierID, ContactID string
+	Name, Title, Email, Phone string
+	IsPrimary bool
+}
+
+// UpdateContact replaces editable contact fields and records the change atomically.
+func UpdateContact(ctx context.Context, pool *pgxpool.Pool, input UpdateContactInput) (Contact, error) {
+	var result Contact
+	input.Name = strings.TrimSpace(input.Name)
+	input.Title = strings.TrimSpace(input.Title)
+	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	input.Phone = strings.TrimSpace(input.Phone)
+	if pool == nil || strings.TrimSpace(input.ActorUserID) == "" || strings.TrimSpace(input.OrganizationID) == "" ||
+		strings.TrimSpace(input.SupplierID) == "" || strings.TrimSpace(input.ContactID) == "" ||
+		validateContact(input.Name, input.Title, input.Email, input.Phone) != nil {
+		return result, ErrInvalidInput
+	}
+	err := tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, input.ActorUserID, input.OrganizationID, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			UPDATE supplier_contacts
+			SET name=$4, title=nullif($5,''), email=nullif($6,''), phone=nullif($7,''), is_primary=$8, updated_at=now()
+			WHERE id=$1::uuid AND organization_id=$2::uuid AND supplier_id=$3::uuid
+			RETURNING id::text, supplier_id::text, name, coalesce(title,''), coalesce(email,''), coalesce(phone,''), is_primary
+		`, input.ContactID, input.OrganizationID, input.SupplierID, input.Name, input.Title, input.Email, input.Phone, input.IsPrimary).
+			Scan(&result.ID, &result.SupplierID, &result.Name, &result.Title, &result.Email, &result.Phone, &result.IsPrimary)
+		if err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "supplier_contacts_one_primary_per_supplier" {
+				return ErrPrimaryContactExists
+			}
+			if errors.Is(err, pgx.ErrNoRows) { return ErrContactNotFound }
+			return fmt.Errorf("update supplier contact: %w", err)
+		}
+		metadata, _ := json.Marshal(map[string]string{"name": result.Name, "supplier_id": result.SupplierID})
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO audit_events (organization_id, actor_user_id, action, entity_type, entity_id, metadata)
+			VALUES ($1::uuid,$2::uuid,'supplier.contact.updated','supplier_contact',$3::uuid,$4::jsonb)
+		`, input.OrganizationID, input.ActorUserID, result.ID, string(metadata)); err != nil {
+			return fmt.Errorf("audit supplier contact update: %w", err)
+		}
+		return nil
+	})
+	if err != nil { return Contact{}, err }
+	return result, nil
+}
+
+// DeleteContact removes a contact and writes its audit event in the same transaction.
+func DeleteContact(ctx context.Context, pool *pgxpool.Pool, actorID, organizationID, supplierID, contactID string) error {
+	if pool == nil || strings.TrimSpace(actorID)=="" || strings.TrimSpace(organizationID)=="" ||
+		strings.TrimSpace(supplierID)=="" || strings.TrimSpace(contactID)=="" { return ErrInvalidInput }
+	return tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, actorID, organizationID, func(tx pgx.Tx) error {
+		var name string
+		err := tx.QueryRow(ctx, `
+			DELETE FROM supplier_contacts
+			WHERE id=$1::uuid AND organization_id=$2::uuid AND supplier_id=$3::uuid
+			RETURNING name
+		`, contactID, organizationID, supplierID).Scan(&name)
+		if errors.Is(err, pgx.ErrNoRows) { return ErrContactNotFound }
+		if err != nil { return fmt.Errorf("delete supplier contact: %w", err) }
+		metadata, _ := json.Marshal(map[string]string{"name": name, "supplier_id": supplierID})
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO audit_events (organization_id, actor_user_id, action, entity_type, entity_id, metadata)
+			VALUES ($1::uuid,$2::uuid,'supplier.contact.deleted','supplier_contact',$3::uuid,$4::jsonb)
+		`, organizationID, actorID, contactID, string(metadata)); err != nil {
+			return fmt.Errorf("audit supplier contact deletion: %w", err)
+		}
+		return nil
+	})
 }
