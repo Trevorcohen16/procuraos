@@ -16,7 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Trevorcohen16/procuraos/backend/internal/authorization"
 	"github.com/Trevorcohen16/procuraos/backend/internal/organization"
+	"github.com/Trevorcohen16/procuraos/backend/internal/tenantdb"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -108,11 +110,11 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /auth/logout", s.logout)
 	mux.Handle("GET /auth/me", s.requireSession(http.HandlerFunc(s.me)))
 	mux.Handle("GET /organizations", s.requireSession(http.HandlerFunc(s.listOrganizations)))
-	mux.Handle("POST /organizations/{orgID}/invitations", s.requireSession(http.HandlerFunc(s.createInvitation)))
-	mux.Handle("GET /organizations/{orgID}/invitations", s.requireSession(http.HandlerFunc(s.listInvitations)))
-	mux.Handle("DELETE /organizations/{orgID}/invitations/{invitationID}", s.requireSession(http.HandlerFunc(s.revokeInvitation)))
+	mux.Handle("POST /organizations/{orgID}/invitations", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.createInvitation))))
+	mux.Handle("GET /organizations/{orgID}/invitations", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.listInvitations))))
+	mux.Handle("DELETE /organizations/{orgID}/invitations/{invitationID}", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.revokeInvitation))))
 	mux.Handle("POST /invitations/accept", s.requireSession(http.HandlerFunc(s.acceptInvitation)))
-	mux.Handle("PATCH /organizations/{orgID}/memberships/{memberID}", s.requireSession(http.HandlerFunc(s.updateMembership)))
+	mux.Handle("PATCH /organizations/{orgID}/memberships/{memberID}", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.updateMembership))))
 	return mux
 }
 
@@ -314,6 +316,49 @@ func (s *Service) requireSession(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), userIDContextKey, userID)
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+var errPermissionDenied = errors.New("organization permission denied")
+
+// requireOrganizationPermission loads the active member's role from PostgreSQL
+// for every request. It never trusts a role supplied by the browser or token.
+func (s *Service) requireOrganizationPermission(permission authorization.Permission, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		userID, _ := r.Context().Value(userIDContextKey).(string)
+		organizationID := r.PathValue("orgID")
+		if userID == "" || organizationID == "" {
+			http.Error(w, "Organization context is required", http.StatusBadRequest)
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		err := tenantdb.WithVerifiedOrganizationTransaction(ctx, s.pool, userID, organizationID, func(tx pgx.Tx) error {
+			var role string
+			if err := tx.QueryRow(ctx, `
+				SELECT role
+				FROM organization_memberships
+				WHERE organization_id = $1::uuid
+				  AND user_id = $2::uuid
+				  AND status = 'active'
+			`, organizationID, userID).Scan(&role); err != nil {
+				return err
+			}
+			if !authorization.HasPermission(role, permission) {
+				return errPermissionDenied
+			}
+			return nil
+		})
+		if errors.Is(err, tenantdb.ErrOrganizationAccessDenied) || errors.Is(err, errPermissionDenied) {
+			http.Error(w, "You do not have permission to perform this action", http.StatusForbidden)
+			return
+		}
+		if err != nil {
+			http.Error(w, "Unable to verify organization permissions", http.StatusServiceUnavailable)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
