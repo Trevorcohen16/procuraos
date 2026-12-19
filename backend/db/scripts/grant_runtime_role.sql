@@ -13,7 +13,7 @@ GRANT CONNECT ON DATABASE :"database_name" TO procuraos_app;
 GRANT USAGE ON SCHEMA public TO procuraos_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE
-ON users, organizations, organization_memberships, departments, branches, suppliers
+ON users, organizations, organization_memberships, departments, branches, suppliers, supplier_contacts
 TO procuraos_app;
 
 GRANT SELECT, INSERT ON auth_sessions TO procuraos_app;
