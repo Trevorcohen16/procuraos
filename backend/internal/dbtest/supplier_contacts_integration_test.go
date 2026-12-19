@@ -21,13 +21,19 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 	defer cancel()
 
 	admin, err := pgxpool.New(ctx, adminURL)
-	if err != nil { t.Fatalf("create admin pool: %v", err) }
+	if err != nil {
+		t.Fatalf("create admin pool: %v", err)
+	}
 	defer admin.Close()
 	appConfig, err := pgxpool.ParseConfig(appURL)
-	if err != nil { t.Fatalf("parse app URL: %v", err) }
+	if err != nil {
+		t.Fatalf("parse app URL: %v", err)
+	}
 	appConfig.MaxConns = 1
 	app, err := pgxpool.NewWithConfig(ctx, appConfig)
-	if err != nil { t.Fatalf("create app pool: %v", err) }
+	if err != nil {
+		t.Fatalf("create app pool: %v", err)
+	}
 	defer app.Close()
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
@@ -35,17 +41,30 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 		t.Helper()
 		var id string
 		if err := admin.QueryRow(ctx, `INSERT INTO users (email, full_name) VALUES ($1, $2) RETURNING id::text`,
-			label+"-"+suffix+"@example.test", label).Scan(&id); err != nil { t.Fatalf("seed user: %v", err) }
+			label+"-"+suffix+"@example.test", label).Scan(&id); err != nil {
+			t.Fatalf("seed user: %v", err)
+		}
 		return id
 	}
 	actorID, otherID := seedUser("supplier-contact-actor"), seedUser("supplier-contact-other")
 	var orgID, otherOrgID string
 	if err := admin.QueryRow(ctx, `INSERT INTO organizations (name, slug, created_by) VALUES ('Contact Test', $1, $2::uuid) RETURNING id::text`,
-		"contact-test-"+suffix, actorID).Scan(&orgID); err != nil { t.Fatalf("seed org: %v", err) }
+		"contact-test-"+suffix, actorID).Scan(&orgID); err != nil {
+		t.Fatalf("seed org: %v", err)
+	}
 	if err := admin.QueryRow(ctx, `INSERT INTO organizations (name, slug, created_by) VALUES ('Other Contact Test', $1, $2::uuid) RETURNING id::text`,
-		"other-contact-test-"+suffix, otherID).Scan(&otherOrgID); err != nil { t.Fatalf("seed other org: %v", err) }
+		"other-contact-test-"+suffix, otherID).Scan(&otherOrgID); err != nil {
+		t.Fatalf("seed other org: %v", err)
+	}
 
-	for _, membership := range []struct{ org, user string }{{orgID, actorID}, {otherOrgID, otherID}} {
+	memberships := []struct {
+		org  string
+		user string
+	}{
+		{org: orgID, user: actorID},
+		{org: otherOrgID, user: otherID},
+	}
+	for _, membership := range memberships {
 		if _, err := admin.Exec(ctx, `INSERT INTO organization_memberships (organization_id, user_id, role, status) VALUES ($1::uuid, $2::uuid, 'owner', 'active')`, membership.org, membership.user); err != nil {
 			t.Fatalf("seed membership: %v", err)
 		}
@@ -63,16 +82,24 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 	}()
 
 	created, err := supplier.CreateContact(ctx, app, supplier.CreateContactInput{
-		ActorUserID: actorID, OrganizationID: orgID, SupplierID: supplierID,
-		Name: "Primary Contact", Email: "primary@example.test", IsPrimary: true,
+		ActorUserID:    actorID,
+		OrganizationID: orgID,
+		SupplierID:     supplierID,
+		Name:           "Primary Contact",
+		Email:          "primary@example.test",
+		IsPrimary:      true,
 	})
-	if err != nil { t.Fatalf("create contact: %v", err) }
+	if err != nil {
+		t.Fatalf("create contact: %v", err)
+	}
 	if created.ID == "" || created.SupplierID != supplierID || !created.IsPrimary {
 		t.Fatalf("unexpected created contact: %#v", created)
 	}
 
 	contacts, err := supplier.ListContacts(ctx, app, actorID, orgID, supplierID)
-	if err != nil { t.Fatalf("list contacts: %v", err) }
+	if err != nil {
+		t.Fatalf("list contacts: %v", err)
+	}
 	if len(contacts) != 1 || contacts[0].ID != created.ID {
 		t.Fatalf("expected only created contact, got %#v", contacts)
 	}
@@ -86,5 +113,7 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE organization_id = $1::uuid AND entity_id = $2::uuid AND action = 'supplier.contact.created'`, orgID, created.ID).Scan(&auditCount); err != nil {
 		t.Fatalf("query audit event: %v", err)
 	}
-	if auditCount != 1 { t.Fatalf("audit count = %d, want 1", auditCount) }
+	if auditCount != 1 {
+		t.Fatalf("audit count = %d, want 1", auditCount)
+	}
 }
