@@ -119,6 +119,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("PATCH /organizations/{orgID}/memberships/{memberID}", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.updateMembership))))
 	mux.Handle("GET /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersRead, http.HandlerFunc(s.listSuppliers))))
 	mux.Handle("POST /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.createSupplier))))
+	mux.Handle("PATCH /organizations/{orgID}/suppliers/{supplierID}", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.updateSupplier))))
 	return mux
 }
 
@@ -563,6 +564,46 @@ func (s *Service) createSupplier(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(item)
+}
+
+func (s *Service) updateSupplier(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	var input struct {
+		Name               string `json:"name"`
+		RegistrationNumber string `json:"registration_number"`
+		TaxNumber          string `json:"tax_number"`
+		Email              string `json:"email"`
+		Phone              string `json:"phone"`
+		Website            string `json:"website"`
+		Status             string `json:"status"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&input); err != nil {
+		http.Error(w, "Invalid supplier update", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	item, err := supplier.Update(ctx, s.pool, supplier.UpdateInput{
+		ActorUserID: userID, OrganizationID: r.PathValue("orgID"),
+		SupplierID: r.PathValue("supplierID"), Name: input.Name,
+		RegistrationNumber: input.RegistrationNumber, TaxNumber: input.TaxNumber,
+		Email: input.Email, Phone: input.Phone, Website: input.Website, Status: input.Status,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, supplier.ErrInvalidInput):
+			http.Error(w, "Supplier details or status are invalid", http.StatusBadRequest)
+		case errors.Is(err, supplier.ErrSupplierNotFound):
+			http.Error(w, "Supplier not found", http.StatusNotFound)
+		case errors.Is(err, tenantdb.ErrOrganizationAccessDenied):
+			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
+		default:
+			http.Error(w, "Unable to update supplier", http.StatusServiceUnavailable)
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(item)
 }
 
