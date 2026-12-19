@@ -18,6 +18,7 @@ import (
 
 	"github.com/Trevorcohen16/procuraos/backend/internal/authorization"
 	"github.com/Trevorcohen16/procuraos/backend/internal/organization"
+"github.com/Trevorcohen16/procuraos/backend/internal/supplier"
 	"github.com/Trevorcohen16/procuraos/backend/internal/tenantdb"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
@@ -116,6 +117,8 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("DELETE /organizations/{orgID}/invitations/{invitationID}", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.revokeInvitation))))
 	mux.Handle("POST /invitations/accept", s.requireSession(http.HandlerFunc(s.acceptInvitation)))
 	mux.Handle("PATCH /organizations/{orgID}/memberships/{memberID}", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.updateMembership))))
+	mux.Handle("GET /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersRead, http.HandlerFunc(s.listSuppliers))))
+	mux.Handle("POST /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.createSupplier))))
 	return mux
 }
 
@@ -506,6 +509,61 @@ func (s *Service) listMemberships(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"memberships": items})
+}
+
+func (s *Service) listSuppliers(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	items, err := supplier.List(ctx, s.pool, userID, r.PathValue("orgID"))
+	if err != nil {
+		if errors.Is(err, tenantdb.ErrOrganizationAccessDenied) {
+			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
+			return
+		}
+		http.Error(w, "Unable to list suppliers", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"suppliers": items})
+}
+
+func (s *Service) createSupplier(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	var input struct {
+		Name               string `json:"name"`
+		RegistrationNumber string `json:"registration_number"`
+		TaxNumber          string `json:"tax_number"`
+		Email              string `json:"email"`
+		Phone              string `json:"phone"`
+		Website            string `json:"website"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&input); err != nil {
+		http.Error(w, "Invalid supplier request", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	item, err := supplier.Create(ctx, s.pool, supplier.CreateInput{
+		ActorUserID: userID, OrganizationID: r.PathValue("orgID"),
+		Name: input.Name, RegistrationNumber: input.RegistrationNumber,
+		TaxNumber: input.TaxNumber, Email: input.Email, Phone: input.Phone, Website: input.Website,
+	})
+	if err != nil {
+		if errors.Is(err, supplier.ErrInvalidInput) {
+			http.Error(w, "Supplier details are invalid", http.StatusBadRequest)
+			return
+		}
+		if errors.Is(err, tenantdb.ErrOrganizationAccessDenied) {
+			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
+			return
+		}
+		http.Error(w, "Unable to create supplier", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(item)
 }
 
 func (s *Service) updateMembership(w http.ResponseWriter, r *http.Request) {
