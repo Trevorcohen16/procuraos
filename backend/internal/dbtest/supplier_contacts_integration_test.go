@@ -1,0 +1,90 @@
+package dbtest
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/Trevorcohen16/procuraos/backend/internal/supplier"
+	"github.com/Trevorcohen16/procuraos/backend/internal/tenantdb"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
+	appURL, adminURL := os.Getenv("PROCURAOS_TEST_DATABASE_URL"), os.Getenv("PROCURAOS_TEST_ADMIN_URL")
+	if appURL == "" || adminURL == "" {
+		t.Skip("set PROCURAOS_TEST_DATABASE_URL and PROCURAOS_TEST_ADMIN_URL to run PostgreSQL integration tests")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	admin, err := pgxpool.New(ctx, adminURL)
+	if err != nil { t.Fatalf("create admin pool: %v", err) }
+	defer admin.Close()
+	appConfig, err := pgxpool.ParseConfig(appURL)
+	if err != nil { t.Fatalf("parse app URL: %v", err) }
+	appConfig.MaxConns = 1
+	app, err := pgxpool.NewWithConfig(ctx, appConfig)
+	if err != nil { t.Fatalf("create app pool: %v", err) }
+	defer app.Close()
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	seedUser := func(label string) string {
+		t.Helper()
+		var id string
+		if err := admin.QueryRow(ctx, `INSERT INTO users (email, full_name) VALUES ($1, $2) RETURNING id::text`,
+			label+"-"+suffix+"@example.test", label).Scan(&id); err != nil { t.Fatalf("seed user: %v", err) }
+		return id
+	}
+	actorID, otherID := seedUser("supplier-contact-actor"), seedUser("supplier-contact-other")
+	var orgID, otherOrgID string
+	if err := admin.QueryRow(ctx, `INSERT INTO organizations (name, slug, created_by) VALUES ('Contact Test', $1, $2::uuid) RETURNING id::text`,
+		"contact-test-"+suffix, actorID).Scan(&orgID); err != nil { t.Fatalf("seed org: %v", err) }
+	if err := admin.QueryRow(ctx, `INSERT INTO organizations (name, slug, created_by) VALUES ('Other Contact Test', $1, $2::uuid) RETURNING id::text`,
+		"other-contact-test-"+suffix, otherID).Scan(&otherOrgID); err != nil { t.Fatalf("seed other org: %v", err) }
+
+	for _, membership := range []struct{ org, user string }{{orgID, actorID}, {otherOrgID, otherID}} {
+		if _, err := admin.Exec(ctx, `INSERT INTO organization_memberships (organization_id, user_id, role, status) VALUES ($1::uuid, $2::uuid, 'owner', 'active')`, membership.org, membership.user); err != nil {
+			t.Fatalf("seed membership: %v", err)
+		}
+	}
+	var supplierID, otherSupplierID string
+	if err := admin.QueryRow(ctx, `INSERT INTO suppliers (organization_id, name, created_by) VALUES ($1::uuid, 'Local Supplier', $2::uuid) RETURNING id::text`, orgID, actorID).Scan(&supplierID); err != nil {
+		t.Fatalf("seed supplier: %v", err)
+	}
+	if err := admin.QueryRow(ctx, `INSERT INTO suppliers (organization_id, name, created_by) VALUES ($1::uuid, 'Other Supplier', $2::uuid) RETURNING id::text`, otherOrgID, otherID).Scan(&otherSupplierID); err != nil {
+		t.Fatalf("seed other supplier: %v", err)
+	}
+	defer func() {
+		_, _ = admin.Exec(context.Background(), `DELETE FROM organizations WHERE id IN ($1::uuid, $2::uuid)`, orgID, otherOrgID)
+		_, _ = admin.Exec(context.Background(), `DELETE FROM users WHERE id IN ($1::uuid, $2::uuid)`, actorID, otherID)
+	}()
+
+	created, err := supplier.CreateContact(ctx, app, supplier.CreateContactInput{
+		ActorUserID: actorID, OrganizationID: orgID, SupplierID: supplierID,
+		Name: "Primary Contact", Email: "primary@example.test", IsPrimary: true,
+	})
+	if err != nil { t.Fatalf("create contact: %v", err) }
+	if created.ID == "" || created.SupplierID != supplierID || !created.IsPrimary {
+		t.Fatalf("unexpected created contact: %#v", created)
+	}
+
+	contacts, err := supplier.ListContacts(ctx, app, actorID, orgID, supplierID)
+	if err != nil { t.Fatalf("list contacts: %v", err) }
+	if len(contacts) != 1 || contacts[0].ID != created.ID {
+		t.Fatalf("expected only created contact, got %#v", contacts)
+	}
+
+	_, err = supplier.ListContacts(ctx, app, actorID, otherOrgID, otherSupplierID)
+	if err != tenantdb.ErrOrganizationAccessDenied {
+		t.Fatalf("cross-tenant list error = %v, want organization access denied", err)
+	}
+
+	var auditCount int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE organization_id = $1::uuid AND entity_id = $2::uuid AND action = 'supplier.contact.created'`, orgID, created.ID).Scan(&auditCount); err != nil {
+		t.Fatalf("query audit event: %v", err)
+	}
+	if auditCount != 1 { t.Fatalf("audit count = %d, want 1", auditCount) }
+}
