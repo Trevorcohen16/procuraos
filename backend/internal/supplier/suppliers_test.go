@@ -47,7 +47,7 @@ func TestValidSupplierStatus(t *testing.T) {
 func TestValidateSupplierContact(t *testing.T) {
 	tests := []struct {
 		name, contactName, title, email, phone string
-		wantErr bool
+		wantErr                               bool
 	}{
 		{name: "valid minimal", contactName: "Jane Doe"},
 		{name: "valid email", contactName: "Jane Doe", email: "jane@example.com"},
