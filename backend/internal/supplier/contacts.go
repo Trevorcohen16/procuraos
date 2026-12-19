@@ -25,8 +25,8 @@ type Contact struct {
 }
 
 var (
-	ErrContactNotFound = fmt.Errorf("supplier contact not found")
-	ErrPrimaryContactExists = fmt.Errorf("supplier already has a primary contact")
+	ErrContactNotFound       = fmt.Errorf("supplier contact not found")
+	ErrPrimaryContactExists  = fmt.Errorf("supplier already has a primary contact")
 )
 
 type CreateContactInput struct {
