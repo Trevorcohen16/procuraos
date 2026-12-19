@@ -28,8 +28,8 @@ type Supplier struct {
 }
 
 type CreateInput struct {
-	ActorUserID    string
-	OrganizationID string
+	ActorUserID        string
+	OrganizationID     string
 	Name               string
 	RegistrationNumber string
 	TaxNumber          string
@@ -143,18 +143,17 @@ func validate(input CreateInput) error {
 	return nil
 }
 
-
 type UpdateInput struct {
-	ActorUserID    string
-	OrganizationID string
-	SupplierID     string
+	ActorUserID        string
+	OrganizationID     string
+	SupplierID         string
 	Name               string
 	RegistrationNumber string
 	TaxNumber          string
 	Email              string
-	Phone              string
-	Website            string
-	Status             string
+	Phone               string
+	Website             string
+	Status              string
 }
 
 // Update changes supplier details and lifecycle status atomically with its audit event.
