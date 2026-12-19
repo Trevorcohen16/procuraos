@@ -31,3 +31,26 @@ func TestUpdateMembershipValidatesBeforeDatabaseUse(t *testing.T) {
 		})
 	}
 }
+
+func TestListMembershipsValidatesBeforeDatabaseUse(t *testing.T) {
+	pool := &pgxpool.Pool{}
+	tests := []struct {
+		name    string
+		pool    *pgxpool.Pool
+		actorID string
+		orgID   string
+		want    error
+	}{
+		{name: "nil pool", actorID: "actor", orgID: "org", want: errors.New("organization database pool is nil")},
+		{name: "missing actor", pool: pool, orgID: "org", want: ErrMissingUserID},
+		{name: "missing organization", pool: pool, actorID: "actor", want: ErrInvalidMembershipChange},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := ListMemberships(context.Background(), tt.pool, tt.actorID, tt.orgID)
+			if err == nil || err.Error() != tt.want.Error() {
+				t.Fatalf("expected error %v, got %v", tt.want, err)
+			}
+		})
+	}
+}
