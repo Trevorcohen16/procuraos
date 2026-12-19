@@ -120,6 +120,8 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("GET /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersRead, http.HandlerFunc(s.listSuppliers))))
 	mux.Handle("POST /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.createSupplier))))
 	mux.Handle("PATCH /organizations/{orgID}/suppliers/{supplierID}", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.updateSupplier))))
+	mux.Handle("GET /organizations/{orgID}/suppliers/{supplierID}/contacts", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersRead, http.HandlerFunc(s.listSupplierContacts))))
+	mux.Handle("POST /organizations/{orgID}/suppliers/{supplierID}/contacts", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.createSupplierContact))))
 	return mux
 }
 
@@ -560,6 +562,59 @@ func (s *Service) createSupplier(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.Error(w, "Unable to create supplier", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(item)
+}
+
+func (s *Service) listSupplierContacts(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	items, err := supplier.ListContacts(ctx, s.pool, userID, r.PathValue("orgID"), r.PathValue("supplierID"))
+	if err != nil {
+		if errors.Is(err, tenantdb.ErrOrganizationAccessDenied) {
+			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
+			return
+		}
+		http.Error(w, "Unable to list supplier contacts", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"contacts": items})
+}
+
+func (s *Service) createSupplierContact(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	var input struct {
+		Name      string `json:"name"`
+		Title     string `json:"title"`
+		Email     string `json:"email"`
+		Phone     string `json:"phone"`
+		IsPrimary bool   `json:"is_primary"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&input); err != nil {
+		http.Error(w, "Invalid supplier contact", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	item, err := supplier.CreateContact(ctx, s.pool, supplier.CreateContactInput{
+		ActorUserID: userID, OrganizationID: r.PathValue("orgID"),
+		SupplierID: r.PathValue("supplierID"), Name: input.Name,
+		Title: input.Title, Email: input.Email, Phone: input.Phone, IsPrimary: input.IsPrimary,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, supplier.ErrInvalidInput):
+			http.Error(w, "Supplier contact details are invalid", http.StatusBadRequest)
+		case errors.Is(err, tenantdb.ErrOrganizationAccessDenied):
+			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
+		default:
+			http.Error(w, "Unable to create supplier contact", http.StatusServiceUnavailable)
+		}
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
