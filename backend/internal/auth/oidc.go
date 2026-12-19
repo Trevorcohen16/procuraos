@@ -110,6 +110,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /auth/logout", s.logout)
 	mux.Handle("GET /auth/me", s.requireSession(http.HandlerFunc(s.me)))
 	mux.Handle("GET /organizations", s.requireSession(http.HandlerFunc(s.listOrganizations)))
+	mux.Handle("GET /organizations/{orgID}/memberships", s.requireSession(s.requireOrganizationPermission(authorization.MembersRead, http.HandlerFunc(s.listMemberships))))
 	mux.Handle("POST /organizations/{orgID}/invitations", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.createInvitation))))
 	mux.Handle("GET /organizations/{orgID}/invitations", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.listInvitations))))
 	mux.Handle("DELETE /organizations/{orgID}/invitations/{invitationID}", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.revokeInvitation))))
@@ -488,6 +489,23 @@ func (s *Service) listOrganizations(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"organizations": items})
+}
+
+func (s *Service) listMemberships(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	items, err := organization.ListMemberships(ctx, s.pool, userID, r.PathValue("orgID"))
+	if err != nil {
+		if errors.Is(err, tenantdb.ErrOrganizationAccessDenied) {
+			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
+			return
+		}
+		http.Error(w, "Unable to list organization members", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"memberships": items})
 }
 
 func (s *Service) updateMembership(w http.ResponseWriter, r *http.Request) {
