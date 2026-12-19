@@ -18,7 +18,7 @@ import (
 
 	"github.com/Trevorcohen16/procuraos/backend/internal/authorization"
 	"github.com/Trevorcohen16/procuraos/backend/internal/organization"
-"github.com/Trevorcohen16/procuraos/backend/internal/supplier"
+	"github.com/Trevorcohen16/procuraos/backend/internal/supplier"
 	"github.com/Trevorcohen16/procuraos/backend/internal/tenantdb"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
