@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/Trevorcohen16/procuraos/backend/internal/tenantdb"
 )
 
 var (
@@ -160,6 +161,53 @@ func UpdateMembership(ctx context.Context, pool *pgxpool.Pool, input UpdateMembe
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Membership{}, fmt.Errorf("commit membership update: %w", err)
+	}
+	return result, nil
+}
+
+// ListMemberships returns a bounded list of members for an organization.
+// The caller must be an authenticated active member; HTTP authorization
+// separately requires the members.read capability.
+func ListMemberships(ctx context.Context, pool *pgxpool.Pool, actorID, orgID string) ([]Membership, error) {
+	if pool == nil {
+		return nil, errors.New("organization database pool is nil")
+	}
+	actorID, orgID = strings.TrimSpace(actorID), strings.TrimSpace(orgID)
+	if actorID == "" {
+		return nil, ErrMissingUserID
+	}
+	if orgID == "" {
+		return nil, ErrInvalidMembershipChange
+	}
+
+	var result []Membership
+	err := tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, actorID, orgID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT user_id::text, role, status
+			FROM organization_memberships
+			WHERE organization_id = $1::uuid
+			ORDER BY created_at ASC, user_id ASC
+			LIMIT 200
+		`, orgID)
+		if err != nil {
+			return fmt.Errorf("query organization memberships: %w", err)
+		}
+		defer rows.Close()
+		result = make([]Membership, 0)
+		for rows.Next() {
+			var item Membership
+			if err := rows.Scan(&item.UserID, &item.Role, &item.Status); err != nil {
+				return fmt.Errorf("scan organization membership: %w", err)
+			}
+			result = append(result, item)
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("iterate organization memberships: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return result, nil
 }
