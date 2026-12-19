@@ -151,9 +151,9 @@ type UpdateInput struct {
 	RegistrationNumber string
 	TaxNumber          string
 	Email              string
-	Phone               string
-	Website             string
-	Status              string
+	Phone              string
+	Website            string
+	Status             string
 }
 
 // Update changes supplier details and lifecycle status atomically with its audit event.
