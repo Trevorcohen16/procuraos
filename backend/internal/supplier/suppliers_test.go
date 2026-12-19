@@ -30,3 +30,16 @@ func TestValidateSupplierInput(t *testing.T) {
 		})
 	}
 }
+
+func TestValidSupplierStatus(t *testing.T) {
+	for _, status := range []string{"pending", "active", "suspended", "rejected"} {
+		if !validStatus(status) {
+			t.Errorf("validStatus(%q) = false, want true", status)
+		}
+	}
+	for _, status := range []string{"", "deleted", "ACTIVE", "approved"} {
+		if validStatus(status) {
+			t.Errorf("validStatus(%q) = true, want false", status)
+		}
+	}
+}
