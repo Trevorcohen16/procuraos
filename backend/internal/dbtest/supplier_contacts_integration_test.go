@@ -96,6 +96,14 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 		t.Fatalf("unexpected created contact: %#v", created)
 	}
 
+	_, err = supplier.CreateContact(ctx, app, supplier.CreateContactInput{
+		ActorUserID: actorID, OrganizationID: orgID, SupplierID: supplierID,
+		Name: "Second Primary", IsPrimary: true,
+	})
+	if err != supplier.ErrPrimaryContactExists {
+		t.Fatalf("duplicate primary contact error = %v, want ErrPrimaryContactExists", err)
+	}
+
 	contacts, err := supplier.ListContacts(ctx, app, actorID, orgID, supplierID)
 	if err != nil {
 		t.Fatalf("list contacts: %v", err)
@@ -109,11 +117,32 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 		t.Fatalf("cross-tenant list error = %v, want organization access denied", err)
 	}
 
-	var auditCount int
-	if err := admin.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE organization_id = $1::uuid AND entity_id = $2::uuid AND action = 'supplier.contact.created'`, orgID, created.ID).Scan(&auditCount); err != nil {
-		t.Fatalf("query audit event: %v", err)
+	updated, err := supplier.UpdateContact(ctx, app, supplier.UpdateContactInput{
+		ActorUserID: actorID, OrganizationID: orgID, SupplierID: supplierID, ContactID: created.ID,
+		Name: "Updated Contact", Email: "updated@example.test", IsPrimary: true,
+	})
+	if err != nil {
+		t.Fatalf("update contact: %v", err)
 	}
-	if auditCount != 1 {
-		t.Fatalf("audit count = %d, want 1", auditCount)
+	if updated.Name != "Updated Contact" || updated.Email != "updated@example.test" {
+		t.Fatalf("unexpected updated contact: %#v", updated)
+	}
+	if err := supplier.DeleteContact(ctx, app, actorID, orgID, supplierID, created.ID); err != nil {
+		t.Fatalf("delete contact: %v", err)
+	}
+	contacts, err = supplier.ListContacts(ctx, app, actorID, orgID, supplierID)
+	if err != nil {
+		t.Fatalf("list contacts after delete: %v", err)
+	}
+	if len(contacts) != 0 {
+		t.Fatalf("expected no contacts after deletion, got %#v", contacts)
+	}
+
+	var auditCount int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE organization_id = $1::uuid AND entity_id = $2::uuid AND action IN ('supplier.contact.created', 'supplier.contact.updated', 'supplier.contact.deleted')`, orgID, created.ID).Scan(&auditCount); err != nil {
+		t.Fatalf("query audit events: %v", err)
+	}
+	if auditCount != 3 {
+		t.Fatalf("audit event count = %d, want 3", auditCount)
 	}
 }
