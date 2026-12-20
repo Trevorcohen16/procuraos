@@ -124,6 +124,8 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("POST /organizations/{orgID}/suppliers/{supplierID}/contacts", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.createSupplierContact))))
 	mux.Handle("PATCH /organizations/{orgID}/suppliers/{supplierID}/contacts/{contactID}", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.updateSupplierContact))))
 	mux.Handle("DELETE /organizations/{orgID}/suppliers/{supplierID}/contacts/{contactID}", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.deleteSupplierContact))))
+	mux.Handle("GET /organizations/{orgID}/suppliers/{supplierID}/documents", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersRead, http.HandlerFunc(s.listSupplierDocuments))))
+	mux.Handle("PATCH /organizations/{orgID}/suppliers/{supplierID}/documents/{documentID}/verification", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersVerify, http.HandlerFunc(s.verifySupplierDocument))))
 	return mux
 }
 
