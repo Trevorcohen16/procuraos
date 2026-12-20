@@ -11,6 +11,9 @@ func TestHasPermission(t *testing.T) {
 	}{
 		{"owner can manage members", RoleOwner, MembersManage, true},
 		{"admin can manage suppliers", RoleAdmin, SuppliersManage, true},
+		{"procurement manager can verify suppliers", RoleProcurementManager, SuppliersVerify, true},
+		{"procurement officer cannot verify suppliers", RoleProcurementOfficer, SuppliersVerify, false},
+		{"requester cannot verify suppliers", RoleRequester, SuppliersVerify, false},
 		{"requester can create requests", RoleRequester, RequestsCreate, true},
 		{"requester cannot approve requests", RoleRequester, RequestsApprove, false},
 		{"finance can manage budgets", RoleFinanceOfficer, BudgetsManage, true},
