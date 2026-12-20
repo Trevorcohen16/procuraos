@@ -81,6 +81,55 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 		_, _ = admin.Exec(context.Background(), `DELETE FROM users WHERE id IN ($1::uuid, $2::uuid)`, actorID, otherID)
 	}()
 
+	// Exercise supplier creation, listing, updating and audit writes through the
+	// restricted application role before testing the contact lifecycle.
+	createdSupplier, err := supplier.Create(ctx, app, supplier.CreateInput{
+		ActorUserID: actorID, OrganizationID: orgID,
+		Name: "Integration Supplier", Email: "vendor@example.test",
+		Website: "https://vendor.example.test",
+	})
+	if err != nil {
+		t.Fatalf("create supplier through app role: %v", err)
+	}
+	if createdSupplier.ID == "" || createdSupplier.Status != "pending" {
+		t.Fatalf("unexpected created supplier: %#v", createdSupplier)
+	}
+	suppliers, err := supplier.List(ctx, app, actorID, orgID)
+	if err != nil {
+		t.Fatalf("list suppliers through app role: %v", err)
+	}
+	foundCreatedSupplier := false
+	for _, item := range suppliers {
+		if item.ID == createdSupplier.ID {
+			foundCreatedSupplier = true
+		}
+	}
+	if !foundCreatedSupplier {
+		t.Fatalf("created supplier %q missing from tenant list", createdSupplier.ID)
+	}
+	updatedSupplier, err := supplier.Update(ctx, app, supplier.UpdateInput{
+		ActorUserID: actorID, OrganizationID: orgID, SupplierID: createdSupplier.ID,
+		Name: "Updated Integration Supplier", Email: "updated-vendor@example.test",
+		Website: "https://vendor.example.test", Status: "active",
+	})
+	if err != nil {
+		t.Fatalf("update supplier through app role: %v", err)
+	}
+	if updatedSupplier.Name != "Updated Integration Supplier" ||
+		updatedSupplier.Email != "updated-vendor@example.test" || updatedSupplier.Status != "active" {
+		t.Fatalf("unexpected updated supplier: %#v", updatedSupplier)
+	}
+	var supplierAuditCount int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM audit_events
+		WHERE organization_id = $1::uuid AND entity_id = $2::uuid
+		AND action IN ('supplier.created', 'supplier.updated')`,
+		orgID, createdSupplier.ID).Scan(&supplierAuditCount); err != nil {
+		t.Fatalf("query supplier audit events: %v", err)
+	}
+	if supplierAuditCount != 2 {
+		t.Fatalf("supplier audit event count = %d, want 2", supplierAuditCount)
+	}
+
 	created, err := supplier.CreateContact(ctx, app, supplier.CreateContactInput{
 		ActorUserID:    actorID,
 		OrganizationID: orgID,
