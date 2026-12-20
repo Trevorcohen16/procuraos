@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Trevorcohen16/procuraos/backend/internal/authorization"
 	"github.com/Trevorcohen16/procuraos/backend/internal/tenantdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -179,7 +180,28 @@ func Update(ctx context.Context, pool *pgxpool.Pool, input UpdateInput) (Supplie
 	}
 
 	err := tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, input.ActorUserID, input.OrganizationID, func(tx pgx.Tx) error {
+		var currentStatus, actorRole string
 		err := tx.QueryRow(ctx, `
+			SELECT s.status, m.role
+			FROM suppliers s
+			JOIN organization_memberships m
+			  ON m.organization_id = s.organization_id
+			 AND m.user_id = $3::uuid
+			 AND m.status = 'active'
+			WHERE s.organization_id = $1::uuid AND s.id = $2::uuid
+			FOR UPDATE OF s
+		`, input.OrganizationID, input.SupplierID, input.ActorUserID).Scan(&currentStatus, &actorRole)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrSupplierNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("load supplier status and actor role: %w", err)
+		}
+		if currentStatus != input.Status && !authorization.HasPermission(actorRole, authorization.SuppliersVerify) {
+			return ErrSupplierStatusForbidden
+		}
+
+		err = tx.QueryRow(ctx, `
 			UPDATE suppliers
 			SET name = $3, registration_number = nullif($4, ''),
 			    tax_number = nullif($5, ''), email = nullif($6, ''),
@@ -217,6 +239,7 @@ func Update(ctx context.Context, pool *pgxpool.Pool, input UpdateInput) (Supplie
 }
 
 var ErrSupplierNotFound = errors.New("supplier not found")
+var ErrSupplierStatusForbidden = errors.New("supplier status change requires verification permission")
 
 func validStatus(status string) bool {
 	switch status {
