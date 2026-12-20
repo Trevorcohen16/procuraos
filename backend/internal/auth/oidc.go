@@ -657,6 +657,8 @@ func (s *Service) updateSupplier(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Supplier details or status are invalid", http.StatusBadRequest)
 		case errors.Is(err, supplier.ErrSupplierNotFound):
 			http.Error(w, "Supplier not found", http.StatusNotFound)
+		case errors.Is(err, supplier.ErrSupplierStatusForbidden):
+			http.Error(w, "You are not allowed to verify or change supplier status", http.StatusForbidden)
 		case errors.Is(err, tenantdb.ErrOrganizationAccessDenied):
 			http.Error(w, "You are not an active member of this organization", http.StatusForbidden)
 		default:
