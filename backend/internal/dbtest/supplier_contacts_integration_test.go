@@ -143,6 +143,34 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 		t.Fatalf("supplier audit event count = %d, want 2", supplierAuditCount)
 	}
 
+	// Supplier document metadata and verification remain tenant-scoped.
+	documentHash := make([]byte, 32)
+	for i := range documentHash { documentHash[i] = byte(i + 1) }
+	doc, err := supplier.RegisterDocument(ctx, app, supplier.RegisterDocumentInput{
+		ActorUserID: actorID, OrganizationID: orgID, SupplierID: createdSupplier.ID,
+		DocumentType: "registration", FileName: "registration.pdf", ContentType: "application/pdf",
+		ByteSize: 1024, SHA256: documentHash, ObjectKey: orgID + "/" + createdSupplier.ID + "/doc-test-object",
+	})
+	if err != nil { t.Fatalf("register supplier document: %v", err) }
+	if doc.ID == "" || doc.Status != "pending" { t.Fatalf("unexpected supplier document: %#v", doc) }
+	if err := supplier.VerifyDocument(ctx, app, supplier.VerifyDocumentInput{ActorUserID: officerID, OrganizationID: orgID, SupplierID: createdSupplier.ID, DocumentID: doc.ID, Status: "verified"}); err != supplier.ErrDocumentForbidden {
+		t.Fatalf("officer document verification error = %v, want ErrDocumentForbidden", err)
+	}
+	if err := supplier.VerifyDocument(ctx, app, supplier.VerifyDocumentInput{ActorUserID: actorID, OrganizationID: orgID, SupplierID: createdSupplier.ID, DocumentID: doc.ID, Status: "verified", Note: "Registration checked"}); err != nil {
+		t.Fatalf("owner document verification: %v", err)
+	}
+	documents, err := supplier.ListDocuments(ctx, app, actorID, orgID, createdSupplier.ID)
+	if err != nil { t.Fatalf("list supplier documents: %v", err) }
+	if len(documents) != 1 || documents[0].ID != doc.ID || documents[0].Status != "verified" { t.Fatalf("unexpected supplier documents: %#v", documents) }
+	if _, err := supplier.ListDocuments(ctx, app, actorID, otherOrgID, otherSupplierID); err != tenantdb.ErrOrganizationAccessDenied {
+		t.Fatalf("cross-tenant document list error = %v, want organization access denied", err)
+	}
+	var documentAuditCount int
+	if err := admin.QueryRow(ctx, "SELECT count(*) FROM audit_events WHERE organization_id=$1::uuid AND entity_id=$2::uuid AND action IN ('supplier.document.registered','supplier.document.verified')", orgID, doc.ID).Scan(&documentAuditCount); err != nil {
+		t.Fatalf("query supplier document audit events: %v", err)
+	}
+	if documentAuditCount != 2 { t.Fatalf("supplier document audit count = %d, want 2", documentAuditCount) }
+
 	created, err := supplier.CreateContact(ctx, app, supplier.CreateContactInput{
 		ActorUserID:    actorID,
 		OrganizationID: orgID,
