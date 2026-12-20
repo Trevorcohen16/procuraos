@@ -47,6 +47,7 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 		return id
 	}
 	actorID, otherID := seedUser("supplier-contact-actor"), seedUser("supplier-contact-other")
+	officerID := seedUser("supplier-contact-officer")
 	var orgID, otherOrgID string
 	if err := admin.QueryRow(ctx, `INSERT INTO organizations (name, slug, created_by) VALUES ('Contact Test', $1, $2::uuid) RETURNING id::text`,
 		"contact-test-"+suffix, actorID).Scan(&orgID); err != nil {
@@ -69,6 +70,9 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 			t.Fatalf("seed membership: %v", err)
 		}
 	}
+	if _, err := admin.Exec(ctx, `INSERT INTO organization_memberships (organization_id, user_id, role, status) VALUES ($1::uuid, $2::uuid, 'procurement_officer', 'active')`, orgID, officerID); err != nil {
+		t.Fatalf("seed procurement officer membership: %v", err)
+	}
 	var supplierID, otherSupplierID string
 	if err := admin.QueryRow(ctx, `INSERT INTO suppliers (organization_id, name, created_by) VALUES ($1::uuid, 'Local Supplier', $2::uuid) RETURNING id::text`, orgID, actorID).Scan(&supplierID); err != nil {
 		t.Fatalf("seed supplier: %v", err)
@@ -78,7 +82,7 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 	}
 	defer func() {
 		_, _ = admin.Exec(context.Background(), `DELETE FROM organizations WHERE id IN ($1::uuid, $2::uuid)`, orgID, otherOrgID)
-		_, _ = admin.Exec(context.Background(), `DELETE FROM users WHERE id IN ($1::uuid, $2::uuid)`, actorID, otherID)
+		_, _ = admin.Exec(context.Background(), `DELETE FROM users WHERE id IN ($1::uuid, $2::uuid, $3::uuid)`, actorID, otherID, officerID)
 	}()
 
 	// Exercise supplier creation, listing, updating and audit writes through the
@@ -107,6 +111,15 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 	if !foundCreatedSupplier {
 		t.Fatalf("created supplier %q missing from tenant list", createdSupplier.ID)
 	}
+	_, err = supplier.Update(ctx, app, supplier.UpdateInput{
+		ActorUserID: officerID, OrganizationID: orgID, SupplierID: createdSupplier.ID,
+		Name: "Unauthorized Status Change", Email: "vendor@example.test",
+		Website: "https://vendor.example.test", Status: "active",
+	})
+	if err != supplier.ErrSupplierStatusForbidden {
+		t.Fatalf("procurement officer status update error = %v, want ErrSupplierStatusForbidden", err)
+	}
+
 	updatedSupplier, err := supplier.Update(ctx, app, supplier.UpdateInput{
 		ActorUserID: actorID, OrganizationID: orgID, SupplierID: createdSupplier.ID,
 		Name: "Updated Integration Supplier", Email: "updated-vendor@example.test",
