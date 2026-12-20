@@ -12,6 +12,7 @@ const (
 	MembersManage        Permission = "members.manage"
 	SuppliersRead        Permission = "suppliers.read"
 	SuppliersManage      Permission = "suppliers.manage"
+	SuppliersVerify      Permission = "suppliers.verify"
 	RequestsRead         Permission = "requests.read"
 	RequestsCreate       Permission = "requests.create"
 	RequestsManage       Permission = "requests.manage"
@@ -40,7 +41,7 @@ var rolePermissions = map[string]map[Permission]struct{}{
 	RoleOwner: allPermissions(),
 	RoleAdmin: allPermissions(),
 	RoleProcurementManager: grant(
-		OrganizationRead, MembersRead, SuppliersRead, SuppliersManage,
+		OrganizationRead, MembersRead, SuppliersRead, SuppliersManage, SuppliersVerify,
 		RequestsRead, RequestsManage, RequestsApprove,
 		BudgetsRead, RFQsRead, RFQsManage, PurchaseOrdersRead, PurchaseOrdersManage, AuditRead,
 	),
@@ -87,7 +88,7 @@ func grant(permissions ...Permission) map[Permission]struct{} {
 func allPermissions() map[Permission]struct{} {
 	return grant(
 		OrganizationRead, OrganizationManage, MembersRead, MembersManage,
-		SuppliersRead, SuppliersManage, RequestsRead, RequestsCreate,
+		SuppliersRead, SuppliersManage, SuppliersVerify, RequestsRead, RequestsCreate,
 		RequestsManage, RequestsApprove, BudgetsRead, BudgetsManage,
 		RFQsRead, RFQsManage, PurchaseOrdersRead, PurchaseOrdersManage, AuditRead,
 	)
