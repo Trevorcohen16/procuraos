@@ -13,8 +13,15 @@ GRANT CONNECT ON DATABASE :"database_name" TO procuraos_app;
 GRANT USAGE ON SCHEMA public TO procuraos_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE
-ON users, organizations, organization_memberships, departments, branches, suppliers, supplier_contacts, supplier_documents
+ON users, organizations, organization_memberships, departments, branches, suppliers, supplier_contacts
 TO procuraos_app;
+
+-- Supplier document metadata is append/list oriented. The runtime may update
+-- verification fields only; object keys, ownership, hashes and file metadata
+-- cannot be rewritten by the application role.
+GRANT SELECT, INSERT ON supplier_documents TO procuraos_app;
+GRANT UPDATE (status, verification_note, verified_by, verified_at, updated_at)
+ON supplier_documents TO procuraos_app;
 
 GRANT SELECT, INSERT ON auth_sessions TO procuraos_app;
 GRANT UPDATE (revoked_at) ON auth_sessions TO procuraos_app;
