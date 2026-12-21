@@ -148,10 +148,14 @@ func TestSupplierContactsAreTenantScopedAndAudited(t *testing.T) {
 	for i := range documentHash {
 		documentHash[i] = byte(i + 1)
 	}
+	objectKey, err := supplier.NewDocumentObjectKey(orgID, createdSupplier.ID)
+	if err != nil {
+		t.Fatalf("generate supplier document object key: %v", err)
+	}
 	doc, err := supplier.RegisterDocument(ctx, app, supplier.RegisterDocumentInput{
 		ActorUserID: actorID, OrganizationID: orgID, SupplierID: createdSupplier.ID,
 		DocumentType: "registration", FileName: "registration.pdf", ContentType: "application/pdf",
-		ByteSize: 1024, SHA256: documentHash, ObjectKey: orgID + "/" + createdSupplier.ID + "/doc-test-object",
+		ByteSize: 1024, SHA256: documentHash, ObjectKey: objectKey,
 	})
 	if err != nil {
 		t.Fatalf("register supplier document: %v", err)
