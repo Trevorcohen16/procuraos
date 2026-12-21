@@ -1,21 +1,156 @@
 "use client";
-import type { FormEvent } from "react";
-import { useMemo, useState } from "react";
 
-type Supplier = { id:number; name:string; category:string; contact:string; email:string; status:"Active"|"Pending"|"Suspended"; updated:string };
-const seed:Supplier[]=[
- {id:1,name:"Lakeview Office Solutions",category:"Office supplies",contact:"Grace Namusoke",email:"grace@lakeview.example",status:"Active",updated:"Today"},
- {id:2,name:"Kampala Digital Systems",category:"IT & technology",contact:"Daniel Okello",email:"daniel@kds.example",status:"Pending",updated:"Yesterday"},
- {id:3,name:"Eastline Logistics",category:"Transport",contact:"Sarah Achieng",email:"sarah@eastline.example",status:"Active",updated:"18 Dec 2026"},
- {id:4,name:"Greenfield Facilities",category:"Facilities",contact:"Peter Ssemanda",email:"peter@greenfield.example",status:"Suspended",updated:"12 Dec 2026"},
-];
-export default function DashboardPage(){
- const [suppliers,setSuppliers]=useState(seed),[query,setQuery]=useState(""),[filter,setFilter]=useState("All suppliers"),[open,setOpen]=useState(false),[name,setName]=useState(""),[category,setCategory]=useState(""),[email,setEmail]=useState(""),[notice,setNotice]=useState("");
- const rows=useMemo(()=>suppliers.filter(s=>[s.name,s.category,s.contact,s.email].join(" ").toLowerCase().includes(query.toLowerCase())&&(filter==="All suppliers"||s.status===filter)),[suppliers,query,filter]);
- function add(e:FormEvent<HTMLFormElement>){e.preventDefault();setSuppliers(current=>[{id:Math.max(0,...current.map(s=>s.id))+1,name:name.trim(),category:category.trim(),contact:"Not added",email:email.trim(),status:"Pending",updated:"Just now"},...current]);setName("");setCategory("");setEmail("");setOpen(false);setNotice("Supplier added to this demo workspace.");}
- return <main className="workspace"><aside className="sidebar"><a className="brand sidebar-brand" href="/"><span className="brand-mark">P</span><span>procura<span className="brand-muted">OS</span></span></a><p className="sidebar-label">WORKSPACE</p><a className="side-link side-link-active" href="/dashboard">▦　Overview</a><a className="side-link" href="#suppliers">♧　Suppliers <span className="side-count">{suppliers.length}</span></a><span className="side-link side-disabled">⇧　Purchase requests <small>Next</small></span><span className="side-link side-disabled">✓　Approvals <small>Next</small></span><span className="side-link side-disabled">▤　Purchase orders <small>Next</small></span><div className="sidebar-bottom"><span className="avatar">D</span><div><strong>Demo workspace</strong><span>Community edition</span></div></div></aside>
- <section className="workspace-main"><header className="workspace-topbar"><span>Workspace　/　Overview</span><div><b className="demo-pill">DEMO DATA</b><a href="/">Exit workspace</a></div></header><div className="dashboard-content"><div className="dashboard-heading"><div><p className="eyebrow">MONDAY, 21 DECEMBER 2026</p><h1>Good evening.</h1><p>Here’s what’s happening across your procurement workspace.</p></div><button className="button button-primary" onClick={()=>{setOpen(true);setNotice("");}}>＋ Add supplier</button></div>
- {notice&&<p className="notice" role="status">{notice}</p>}<div className="metric-grid"><article className="metric-card"><span>Total suppliers</span><strong>{suppliers.length.toString().padStart(2,"0")}</strong><small>Registered in this workspace</small></article><article className="metric-card"><span>Active suppliers</span><strong>{suppliers.filter(s=>s.status==="Active").length.toString().padStart(2,"0")}</strong><small>Available for procurement</small></article><article className="metric-card"><span>Pending review</span><strong>{suppliers.filter(s=>s.status==="Pending").length.toString().padStart(2,"0")}</strong><small>Awaiting verification</small></article><article className="metric-card"><span>Purchase requests</span><strong>—</strong><small>Module coming next</small></article></div>
- <section className="panel supplier-panel" id="suppliers"><div className="panel-heading"><div><h2>Supplier directory</h2><p>Manage supplier records and keep due diligence information organized.</p></div><span>{suppliers.length} records</span></div><div className="table-toolbar"><label className="search-box">⌕ <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search suppliers, contacts..." aria-label="Search suppliers"/></label><select value={filter} onChange={e=>setFilter(e.target.value)} aria-label="Filter supplier status"><option>All suppliers</option><option>Active</option><option>Pending</option><option>Suspended</option></select></div><div className="supplier-table-wrap"><table className="supplier-table"><thead><tr><th>SUPPLIER</th><th>CATEGORY</th><th>PRIMARY CONTACT</th><th>STATUS</th><th>LAST UPDATED</th></tr></thead><tbody>{rows.map(s=><tr key={s.id}><td><strong>{s.name}</strong><span>{s.email}</span></td><td>{s.category}</td><td>{s.contact}</td><td><span className={`status-badge status-${s.status.toLowerCase()}`}>{s.status}</span></td><td>{s.updated}</td></tr>)}{!rows.length&&<tr><td colSpan={5} className="empty-state">No suppliers match your search.</td></tr>}</tbody></table></div><div className="panel-footer">Showing {rows.length} of {suppliers.length} suppliers <span>Supplier management · Demo mode</span></div></section><p className="prototype-disclaimer">Interactive prototype with sample data. Changes are temporary and are not yet saved to the database.</p></div></section>
- {open&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpen(false);}}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="supplier-title"><div className="modal-heading"><div><p className="eyebrow">SUPPLIER DIRECTORY</p><h2 id="supplier-title">Add a supplier</h2><p>Create a supplier record. Contacts and documents can be added later.</p></div><button className="modal-close" onClick={()=>setOpen(false)} aria-label="Close">×</button></div><form onSubmit={add}><label className="field-label">Supplier name<input required autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Acme Supplies Ltd"/></label><label className="field-label">Category<input required value={category} onChange={e=>setCategory(e.target.value)} placeholder="e.g. Office supplies"/></label><label className="field-label">Business email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="accounts@example.com"/></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={()=>setOpen(false)}>Cancel</button><button type="submit" className="button button-primary">Create supplier</button></div></form></section></div>}</main>;
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+
+type Organization = { id: string; name: string; slug: string; role: string };
+type Supplier = {
+  id: string;
+  name: string;
+  registration_number?: string;
+  tax_number?: string;
+  email?: string;
+  phone?: string;
+  website?: string;
+  status: "pending" | "active" | "suspended" | "rejected";
+};
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+  });
+  if (!response.ok) {
+    const message = (await response.text()).trim();
+    throw new Error(message || `Request failed (${response.status})`);
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+export default function DashboardPage() {
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationID, setOrganizationID] = useState("");
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [website, setWebsite] = useState("");
+  const [error, setError] = useState("");
+
+  const loadSuppliers = useCallback(async (orgID: string) => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await api<{ suppliers: Supplier[] }>(`/organizations/${encodeURIComponent(orgID)}/suppliers`);
+      setSuppliers(result.suppliers);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load suppliers.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function initialize() {
+      try {
+        await api<{ user_id: string }>("/auth/me");
+        if (!active) return;
+        setAuthenticated(true);
+        const result = await api<{ organizations: Organization[] }>("/organizations");
+        if (!active) return;
+        setOrganizations(result.organizations);
+        if (result.organizations.length === 1) setOrganizationID(result.organizations[0].id);
+      } catch (cause) {
+        if (!active) return;
+        const message = cause instanceof Error ? cause.message : "";
+        if (message.includes("Authentication required")) {
+          setAuthenticated(false);
+          setLoading(false);
+        } else {
+          setAuthenticated(true);
+          setError(message || "Unable to connect to ProcuraOS API.");
+          setLoading(false);
+        }
+      }
+    }
+    void initialize();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (organizationID) void loadSuppliers(organizationID);
+    else setSuppliers([]);
+  }, [organizationID, loadSuppliers]);
+
+  const filtered = useMemo(() => suppliers.filter((supplier) => {
+    const text = [supplier.name, supplier.email, supplier.phone, supplier.registration_number]
+      .filter(Boolean).join(" ").toLowerCase();
+    return text.includes(query.toLowerCase()) && (filter === "all" || supplier.status === filter);
+  }), [suppliers, query, filter]);
+
+  const selectedOrganization = organizations.find((item) => item.id === organizationID);
+
+  async function createSupplier(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!organizationID) return;
+    setSaving(true);
+    setError("");
+    try {
+      const created = await api<Supplier>(`/organizations/${encodeURIComponent(organizationID)}/suppliers`, {
+        method: "POST",
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), website: website.trim() }),
+      });
+      setSuppliers((current) => [created, ...current]);
+      setName(""); setEmail(""); setPhone(""); setWebsite("");
+      setOpen(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create supplier.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function logout() {
+    try { await api<void>("/auth/logout", { method: "POST" }); }
+    finally { window.location.assign("/"); }
+  }
+
+  if (authenticated === false) {
+    return <main className="auth-gate"><a className="brand" href="/"><span className="brand-mark">P</span><span>procura<span className="brand-muted">OS</span></span></a><section className="auth-card"><p className="eyebrow">YOUR PROCUREMENT WORKSPACE</p><h1>Sign in to continue.</h1><p>Access your organization’s supplier directory and procurement workspace securely.</p><a className="button button-primary" href="/auth/login">Continue with your organization sign-in <span>→</span></a><a className="auth-back" href="/">Back to ProcuraOS</a></section></main>;
+  }
+
+  return <main className="workspace">
+    <aside className="sidebar">
+      <a className="brand sidebar-brand" href="/"><span className="brand-mark">P</span><span>procura<span className="brand-muted">OS</span></span></a>
+      <p className="sidebar-label">WORKSPACE</p>
+      <a className="side-link side-link-active" href="/dashboard">▦　Overview</a>
+      <a className="side-link" href="#suppliers">♧　Suppliers <span className="side-count">{suppliers.length}</span></a>
+      <span className="side-link side-disabled">⇧　Purchase requests <small>Next</small></span>
+      <span className="side-link side-disabled">✓　Approvals <small>Next</small></span>
+      <span className="side-link side-disabled">▤　Purchase orders <small>Next</small></span>
+      <div className="sidebar-bottom"><span className="avatar">{selectedOrganization?.name.slice(0, 1) || "P"}</span><div><strong>{selectedOrganization?.name || "Organization workspace"}</strong><span>{selectedOrganization?.role || "ProcuraOS Community"}</span></div></div>
+    </aside>
+    <section className="workspace-main">
+      <header className="workspace-topbar"><span>Workspace　/　Overview</span><div>{organizations.length > 1 && <select className="org-select" aria-label="Select organization" value={organizationID} onChange={(event) => setOrganizationID(event.target.value)}><option value="">Choose organization</option>{organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select>}<button className="topbar-logout" onClick={logout}>Sign out</button></div></header>
+      <div className="dashboard-content">
+        <div className="dashboard-heading"><div><p className="eyebrow">PROCUREMENT OVERVIEW</p><h1>{selectedOrganization ? selectedOrganization.name : "Your workspace"}</h1><p>Manage suppliers and keep your procurement records organized.</p></div>{organizationID && <button className="button button-primary" onClick={() => { setOpen(true); setError(""); }}>＋ Add supplier</button>}</div>
+        {error && <div className="error-banner" role="alert">{error}</div>}
+        {authenticated === null || loading ? <div className="loading-panel"><span className="loading-spinner" />Loading your workspace…</div> : !organizations.length ? <section className="empty-workspace"><h2>No organization yet</h2><p>Your account is signed in, but it is not yet a member of an organization. An organization owner can invite you to an existing workspace.</p></section> : !organizationID ? <section className="empty-workspace"><h2>Select an organization</h2><p>Choose an organization from the top bar to open its procurement workspace.</p></section> : <>
+          <div className="metric-grid"><article className="metric-card"><span>Total suppliers</span><strong>{suppliers.length.toString().padStart(2, "0")}</strong><small>In this organization</small></article><article className="metric-card"><span>Active suppliers</span><strong>{suppliers.filter((item) => item.status === "active").length.toString().padStart(2, "0")}</strong><small>Available for procurement</small></article><article className="metric-card"><span>Pending review</span><strong>{suppliers.filter((item) => item.status === "pending").length.toString().padStart(2, "0")}</strong><small>Awaiting verification</small></article><article className="metric-card"><span>Purchase requests</span><strong>—</strong><small>Procurement module coming next</small></article></div>
+          <section className="panel supplier-panel" id="suppliers"><div className="panel-heading"><div><h2>Supplier directory</h2><p>Live supplier records from your organization database.</p></div><span>{suppliers.length} records</span></div><div className="table-toolbar"><label className="search-box">⌕ <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search suppliers, email, phone…" aria-label="Search suppliers" /></label><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter supplier status"><option value="all">All statuses</option><option value="active">Active</option><option value="pending">Pending</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select></div><div className="supplier-table-wrap"><table className="supplier-table"><thead><tr><th>SUPPLIER</th><th>REGISTRATION NUMBER</th><th>EMAIL</th><th>PHONE</th><th>STATUS</th></tr></thead><tbody>{filtered.map((item) => <tr key={item.id}><td><strong>{item.name}</strong>{item.website && <span>{item.website}</span>}</td><td>{item.registration_number || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td><td><span className={`status-badge status-${item.status}`}>{item.status}</span></td></tr>)}{!filtered.length && <tr><td colSpan={5} className="empty-state">{loading ? "Loading suppliers…" : "No suppliers match this view. Add your first supplier to get started."}</td></tr>}</tbody></table></div><div className="panel-footer">Showing {filtered.length} of {suppliers.length} suppliers <span>Live organization data</span></div></section>
+        </>}
+        <p className="prototype-disclaimer">ProcuraOS Community · Organization-scoped access · Changes are saved to your database.</p>
+      </div>
+    </section>
+    {open && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="supplier-title"><div className="modal-heading"><div><p className="eyebrow">SUPPLIER DIRECTORY</p><h2 id="supplier-title">Add a supplier</h2><p>Create a supplier record in {selectedOrganization?.name}.</p></div><button className="modal-close" onClick={() => setOpen(false)} aria-label="Close">×</button></div><form onSubmit={createSupplier}><label className="field-label">Supplier name<input required autoFocus maxLength={200} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Acme Supplies Ltd" /></label><label className="field-label">Business email<input type="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="accounts@example.com" /></label><label className="field-label">Phone number<input maxLength={50} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+256…" /></label><label className="field-label">Website<input type="url" maxLength={2048} value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://example.com" /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={() => setOpen(false)}>Cancel</button><button type="submit" className="button button-primary" disabled={saving}>{saving ? "Saving…" : "Save supplier"}</button></div></form></section></div>}
+  </main>;
 }
