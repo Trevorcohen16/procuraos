@@ -31,8 +31,8 @@ func TestNewDocumentObjectKey(t *testing.T) {
 
 func TestNewDocumentObjectKeyRejectsUnsafeNamespaces(t *testing.T) {
 	tests := []struct {
-		name string
-		org  string
+		name     string
+		org      string
 		supplier string
 	}{
 		{name: "empty organization", org: "", supplier: "supplier-1"},
