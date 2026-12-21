@@ -154,3 +154,9 @@ h1, h2, h3 { font-family: "Manrope", sans-serif; }
 .document-actions button{padding:5px 7px;border:1px solid var(--line);border-radius:5px;color:#52647b;background:#fff;font:inherit;font-size:10px;cursor:pointer}
 .document-actions button:disabled{opacity:.5;cursor:wait}
 @media(max-width:620px){.supplier-detail-card{max-height:calc(100vh - 20px);padding:18px 14px}.supplier-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.contact-form-grid{grid-template-columns:1fr}.contact-row,.document-row{align-items:flex-start}.document-row{flex-direction:column}.document-actions{justify-content:flex-start}}
+
+.contact-row-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.contact-row-actions>button:not(.text-danger),.contact-cancel{padding:5px 7px;border:1px solid var(--line);border-radius:5px;color:#52647b;background:#fff;font:inherit;font-size:10px;cursor:pointer}
+.contact-cancel{margin-left:8px}
+.status-verified{color:#218456;background:#eaf7f0}
+.document-actions .status-badge{white-space:nowrap}
