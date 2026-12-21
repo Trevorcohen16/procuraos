@@ -66,6 +66,7 @@ export default function DashboardPage() {
   const [contactPhone, setContactPhone] = useState("");
   const [contactPrimary, setContactPrimary] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
+  const [editingContactID, setEditingContactID] = useState("");
   const [detailError, setDetailError] = useState("");
   const [verifyingDocumentID, setVerifyingDocumentID] = useState("");
 
@@ -143,11 +144,15 @@ export default function DashboardPage() {
     setSavingContact(true);
     setDetailError("");
     try {
-      const created = await api<SupplierContact>("/organizations/" + encodeURIComponent(organizationID) + "/suppliers/" + encodeURIComponent(selectedSupplier.id) + "/contacts", {
-        method: "POST",
+      const basePath = "/organizations/" + encodeURIComponent(organizationID) + "/suppliers/" + encodeURIComponent(selectedSupplier.id) + "/contacts";
+      const saved = await api<SupplierContact>(basePath + (editingContactID ? "/" + encodeURIComponent(editingContactID) : ""), {
+        method: editingContactID ? "PATCH" : "POST",
         body: JSON.stringify({ name: contactName.trim(), title: contactTitle.trim(), email: contactEmail.trim(), phone: contactPhone.trim(), is_primary: contactPrimary }),
       });
-      setContacts((current) => [...current.filter((item) => !created.is_primary || !item.is_primary), created]);
+      setContacts((current) => editingContactID
+        ? current.map((item) => item.id === saved.id ? saved : (saved.is_primary ? { ...item, is_primary: false } : item))
+        : [...current.filter((item) => !saved.is_primary || !item.is_primary), saved]);
+      setEditingContactID("");
       setContactName(""); setContactTitle(""); setContactEmail(""); setContactPhone(""); setContactPrimary(false);
     } catch (cause) {
       setDetailError(cause instanceof Error ? cause.message : "Unable to save contact.");
@@ -302,12 +307,12 @@ export default function DashboardPage() {
           </div>
           <section className="detail-section">
             <div className="detail-section-heading"><div><h3>Contact people</h3><p>Manage the supplier’s points of contact.</p></div><span>{contacts.length}</span></div>
-            {contacts.length ? <div className="contact-list">{contacts.map((contact) => <article className="contact-row" key={contact.id}><div><strong>{contact.name} {contact.is_primary && <em>Primary</em>}</strong><span>{contact.title || "Contact"}{contact.email ? " · " + contact.email : ""}{contact.phone ? " · " + contact.phone : ""}</span></div><button className="text-danger" onClick={() => void deleteSupplierContact(contact.id)}>Remove</button></article>)}</div> : <p className="detail-empty">No contact people have been added yet.</p>}
+            {contacts.length ? <div className="contact-list">{contacts.map((contact) => <article className="contact-row" key={contact.id}><div><strong>{contact.name} {contact.is_primary && <em>Primary</em>}</strong><span>{contact.title || "Contact"}{contact.email ? " · " + contact.email : ""}{contact.phone ? " · " + contact.phone : ""}</span></div><div className="contact-row-actions"><button onClick={() => { setEditingContactID(contact.id); setContactName(contact.name); setContactTitle(contact.title || ""); setContactEmail(contact.email || ""); setContactPhone(contact.phone || ""); setContactPrimary(contact.is_primary); }}>Edit</button><button className="text-danger" onClick={() => void deleteSupplierContact(contact.id)}>Remove</button></div></article>)}</div> : <p className="detail-empty">No contact people have been added yet.</p>}
             <form className="contact-form" onSubmit={createSupplierContact}>
-              <h4>Add contact</h4>
+              <h4>{editingContactID ? "Edit contact" : "Add contact"}</h4>
               <div className="contact-form-grid"><label>Name<input required maxLength={200} value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="Full name" /></label><label>Job title<input maxLength={120} value={contactTitle} onChange={(event) => setContactTitle(event.target.value)} placeholder="e.g. Account manager" /></label><label>Email<input type="email" maxLength={254} value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} placeholder="name@example.com" /></label><label>Phone<input maxLength={50} value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} placeholder="+256…" /></label></div>
               <label className="primary-contact-toggle"><input type="checkbox" checked={contactPrimary} onChange={(event) => setContactPrimary(event.target.checked)} /> Set as primary contact</label>
-              <button className="button button-primary" type="submit" disabled={savingContact}>{savingContact ? "Saving…" : "Add contact"}</button>
+              <button className="button button-primary" type="submit" disabled={savingContact}>{savingContact ? "Saving…" : "Add contact"}</button>{editingContactID && <button className="contact-cancel" type="button" onClick={() => { setEditingContactID(""); setContactName(""); setContactTitle(""); setContactEmail(""); setContactPhone(""); setContactPrimary(false); }}>Cancel edit</button>}
             </form>
           </section>
           <section className="detail-section">
