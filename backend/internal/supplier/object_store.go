@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 )
+
+var ErrInvalidStoredObject = errors.New("private object store returned invalid object metadata")
 
 // StoredObject describes bytes accepted by a private object store. The digest
 // must be computed from the actual stream, never copied from client metadata.
@@ -38,6 +41,15 @@ func NewDocumentObjectKey(organizationID, supplierID string) (string, error) {
 	return organizationID + "/" + supplierID + "/" + hex.EncodeToString(random[:]), nil
 }
 
+
+// validateStoredObject rejects empty, oversized, or unhashed objects returned by
+// an ObjectStore implementation before metadata can be committed to PostgreSQL.
+func validateStoredObject(object StoredObject) error {
+	if object.Size < 1 || object.Size > 25*1024*1024 || object.SHA256 == ([32]byte{}) {
+		return ErrInvalidStoredObject
+	}
+	return nil
+}
 
 // validObjectNamespaceSegment ensures identifiers cannot introduce additional
 // path components before an ObjectStore implementation receives the key.
