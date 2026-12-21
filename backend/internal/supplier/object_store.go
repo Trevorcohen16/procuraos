@@ -41,7 +41,6 @@ func NewDocumentObjectKey(organizationID, supplierID string) (string, error) {
 	return organizationID + "/" + supplierID + "/" + hex.EncodeToString(random[:]), nil
 }
 
-
 // validateStoredObject rejects empty, oversized, or unhashed objects returned by
 // an ObjectStore implementation before metadata can be committed to PostgreSQL.
 func validateStoredObject(object StoredObject) error {
