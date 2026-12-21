@@ -115,7 +115,6 @@ func TestValidDocumentMetadataValues(t *testing.T) {
 	}
 }
 
-
 func TestNewDocumentObjectKey(t *testing.T) {
 	const orgID = "org-123"
 	const supplierID = "supplier-456"
