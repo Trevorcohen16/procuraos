@@ -17,7 +17,11 @@ type SupplierContact = { id: string; supplier_id: string; name: string; title?: 
 type SupplierDocument = { id: string; supplier_id: string; document_type: string; file_name: string; content_type: string; byte_size: number; sha256: string; status: "pending" | "verified" | "rejected"; verification_note?: string; expires_at?: string; created_at: string };
 
 
-class APIError extends Error {\n  constructor(message: string, readonly status: number) { super(message); }\n}\n\nasync function api<T>(path: string, init?: RequestInit): Promise<T> {
+class APIError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     credentials: "same-origin",
@@ -46,7 +50,12 @@ export default function DashboardPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [website, setWebsite] = useState("");
-  const [error, setError] = useState("");\n  const [organizationName, setOrganizationName] = useState("");\n  const [legalName, setLegalName] = useState("");\n  const [countryCode, setCountryCode] = useState("UG");\n  const [defaultCurrency, setDefaultCurrency] = useState("UGX");\n  const [creatingOrganization, setCreatingOrganization] = useState(false);
+  const [error, setError] = useState("");
+  const [organizationName, setOrganizationName] = useState("");
+  const [legalName, setLegalName] = useState("");
+  const [countryCode, setCountryCode] = useState("UG");
+  const [defaultCurrency, setDefaultCurrency] = useState("UGX");
+  const [creatingOrganization, setCreatingOrganization] = useState(false);
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
   const [contacts, setContacts] = useState<SupplierContact[]>([]);
   const [documents, setDocuments] = useState<SupplierDocument[]>([]);
