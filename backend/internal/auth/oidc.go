@@ -111,6 +111,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /auth/logout", s.logout)
 	mux.Handle("GET /auth/me", s.requireSession(http.HandlerFunc(s.me)))
 	mux.Handle("GET /organizations", s.requireSession(http.HandlerFunc(s.listOrganizations)))
+	mux.Handle("POST /organizations", s.requireSession(http.HandlerFunc(s.createOrganization)))
 	mux.Handle("GET /organizations/{orgID}/memberships", s.requireSession(s.requireOrganizationPermission(authorization.MembersRead, http.HandlerFunc(s.listMemberships))))
 	mux.Handle("POST /organizations/{orgID}/invitations", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.createInvitation))))
 	mux.Handle("GET /organizations/{orgID}/invitations", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.listInvitations))))
@@ -499,6 +500,48 @@ func (s *Service) listOrganizations(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"organizations": items})
+}
+
+func (s *Service) createOrganization(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	if userID == "" {
+		http.Error(w, "Authentication required", http.StatusUnauthorized)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
+	var input struct {
+		Name            string `json:"name"`
+		LegalName       string `json:"legal_name"`
+		CountryCode     string `json:"country_code"`
+		DefaultCurrency string `json:"default_currency"`
+	}
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		http.Error(w, "Invalid organization details", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	created, err := organization.Create(ctx, s.pool, organization.CreateInput{
+		UserID: userID, Name: input.Name, LegalName: input.LegalName,
+		CountryCode: input.CountryCode, DefaultCurrency: input.DefaultCurrency,
+	})
+	if err != nil {
+		if errors.Is(err, organization.ErrMissingName) ||
+			errors.Is(err, organization.ErrInvalidSlug) ||
+			errors.Is(err, organization.ErrInvalidCurrency) ||
+			errors.Is(err, organization.ErrInvalidCountry) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		http.Error(w, "Unable to create organization", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(created)
 }
 
 func (s *Service) listMemberships(w http.ResponseWriter, r *http.Request) {
