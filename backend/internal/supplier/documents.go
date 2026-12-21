@@ -184,17 +184,16 @@ func VerifyDocument(ctx context.Context, pool *pgxpool.Pool, input VerifyDocumen
 // one opaque filename token. It rejects nested paths, traversal, URLs and
 // control characters before a storage adapter ever sees the key.
 func validDocumentObjectKey(key, organizationID, supplierID string) bool {
+	if !validObjectNamespaceSegment(organizationID) || !validObjectNamespaceSegment(supplierID) {
+		return false
+	}
 	prefix := organizationID + "/" + supplierID + "/"
-	if !strings.HasPrefix(key, prefix) || len(key) > 512 {
+	if !strings.HasPrefix(key, prefix) || len(key) != len(prefix)+48 {
 		return false
 	}
 	objectID := strings.TrimPrefix(key, prefix)
-	if objectID == "" || len(objectID) > 128 || objectID == "." || objectID == ".." {
-		return false
-	}
 	for _, r := range objectID {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
-			(r >= '0' && r <= '9') || r == '-' || r == '_') {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) {
 			return false
 		}
 	}
