@@ -14,7 +14,7 @@ type Supplier = {
   status: "pending" | "active" | "suspended" | "rejected";
 };
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+class APIError extends Error {\n  constructor(message: string, readonly status: number) { super(message); }\n}\n\nasync function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     credentials: "same-origin",
@@ -23,7 +23,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const message = (await response.text()).trim();
-    throw new Error(message || `Request failed (${response.status})`);
+    throw new APIError(message || `Request failed (${response.status})`, response.status);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -43,7 +43,7 @@ export default function DashboardPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [website, setWebsite] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState("");\n  const [organizationName, setOrganizationName] = useState("");\n  const [legalName, setLegalName] = useState("");\n  const [countryCode, setCountryCode] = useState("UG");\n  const [defaultCurrency, setDefaultCurrency] = useState("UGX");\n  const [creatingOrganization, setCreatingOrganization] = useState(false);
 
   const loadSuppliers = useCallback(async (orgID: string) => {
     setLoading(true);
@@ -72,7 +72,7 @@ export default function DashboardPage() {
       } catch (cause) {
         if (!active) return;
         const message = cause instanceof Error ? cause.message : "";
-        if (message.includes("Authentication required")) {
+        if (cause instanceof APIError && cause.status === 401) {
           setAuthenticated(false);
           setLoading(false);
         } else {
@@ -119,6 +119,31 @@ export default function DashboardPage() {
     }
   }
 
+  async function createOrganization(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreatingOrganization(true);
+    setError("");
+    try {
+      const created = await api<Organization>("/organizations", {
+        method: "POST",
+        body: JSON.stringify({
+          name: organizationName.trim(),
+          legal_name: legalName.trim(),
+          country_code: countryCode.trim().toUpperCase(),
+          default_currency: defaultCurrency.trim().toUpperCase(),
+        }),
+      });
+      setOrganizations((current) => [...current, created]);
+      setOrganizationID(created.id);
+      setOrganizationName("");
+      setLegalName("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create organization.");
+    } finally {
+      setCreatingOrganization(false);
+    }
+  }
+
   async function logout() {
     try { await api<void>("/auth/logout", { method: "POST" }); }
     finally { window.location.assign("/"); }
@@ -144,7 +169,20 @@ export default function DashboardPage() {
       <div className="dashboard-content">
         <div className="dashboard-heading"><div><p className="eyebrow">PROCUREMENT OVERVIEW</p><h1>{selectedOrganization ? selectedOrganization.name : "Your workspace"}</h1><p>Manage suppliers and keep your procurement records organized.</p></div>{organizationID && <button className="button button-primary" onClick={() => { setOpen(true); setError(""); }}>＋ Add supplier</button>}</div>
         {error && <div className="error-banner" role="alert">{error}</div>}
-        {authenticated === null || loading ? <div className="loading-panel"><span className="loading-spinner" />Loading your workspace…</div> : !organizations.length ? <section className="empty-workspace"><h2>No organization yet</h2><p>Your account is signed in, but it is not yet a member of an organization. An organization owner can invite you to an existing workspace.</p></section> : !organizationID ? <section className="empty-workspace"><h2>Select an organization</h2><p>Choose an organization from the top bar to open its procurement workspace.</p></section> : <>
+        {authenticated === null || loading ? <div className="loading-panel"><span className="loading-spinner" />Loading your workspace…</div> : !organizations.length ? <section className="empty-workspace organization-onboarding">
+            <p className="eyebrow">GET STARTED</p>
+            <h2>Create your organization</h2>
+            <p>Set up your company or NGO workspace. You will become its first owner and can invite your team afterward.</p>
+            <form className="onboarding-form" onSubmit={createOrganization}>
+              <label>Organization name<input required maxLength={120} value={organizationName} onChange={(event) => setOrganizationName(event.target.value)} placeholder="e.g. Acme Foundation" /></label>
+              <label>Legal name <span>Optional</span><input maxLength={160} value={legalName} onChange={(event) => setLegalName(event.target.value)} placeholder="Registered legal entity name" /></label>
+              <div className="onboarding-fields">
+                <label>Country code<input required minLength={2} maxLength={2} value={countryCode} onChange={(event) => setCountryCode(event.target.value.toUpperCase())} /></label>
+                <label>Default currency<input required minLength={3} maxLength={3} value={defaultCurrency} onChange={(event) => setDefaultCurrency(event.target.value.toUpperCase())} /></label>
+              </div>
+              <button className="button button-primary" type="submit" disabled={creatingOrganization}>{creatingOrganization ? "Creating workspace…" : "Create workspace"}</button>
+            </form>
+          </section> : !organizationID ? <section className="empty-workspace"><h2>Select an organization</h2><p>Choose an organization from the top bar to open its procurement workspace.</p></section> : <>
           <div className="metric-grid"><article className="metric-card"><span>Total suppliers</span><strong>{suppliers.length.toString().padStart(2, "0")}</strong><small>In this organization</small></article><article className="metric-card"><span>Active suppliers</span><strong>{suppliers.filter((item) => item.status === "active").length.toString().padStart(2, "0")}</strong><small>Available for procurement</small></article><article className="metric-card"><span>Pending review</span><strong>{suppliers.filter((item) => item.status === "pending").length.toString().padStart(2, "0")}</strong><small>Awaiting verification</small></article><article className="metric-card"><span>Purchase requests</span><strong>—</strong><small>Procurement module coming next</small></article></div>
           <section className="panel supplier-panel" id="suppliers"><div className="panel-heading"><div><h2>Supplier directory</h2><p>Live supplier records from your organization database.</p></div><span>{suppliers.length} records</span></div><div className="table-toolbar"><label className="search-box">⌕ <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search suppliers, email, phone…" aria-label="Search suppliers" /></label><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter supplier status"><option value="all">All statuses</option><option value="active">Active</option><option value="pending">Pending</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select></div><div className="supplier-table-wrap"><table className="supplier-table"><thead><tr><th>SUPPLIER</th><th>REGISTRATION NUMBER</th><th>EMAIL</th><th>PHONE</th><th>STATUS</th></tr></thead><tbody>{filtered.map((item) => <tr key={item.id}><td><strong>{item.name}</strong>{item.website && <span>{item.website}</span>}</td><td>{item.registration_number || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td><td><span className={`status-badge status-${item.status}`}>{item.status}</span></td></tr>)}{!filtered.length && <tr><td colSpan={5} className="empty-state">{loading ? "Loading suppliers…" : "No suppliers match this view. Add your first supplier to get started."}</td></tr>}</tbody></table></div><div className="panel-footer">Showing {filtered.length} of {suppliers.length} suppliers <span>Live organization data</span></div></section>
         </>}
