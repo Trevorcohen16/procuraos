@@ -114,3 +114,43 @@ h1, h2, h3 { font-family: "Manrope", sans-serif; }
 .onboarding-form .button{justify-self:start;margin-top:5px;border:0;cursor:pointer}
 .onboarding-form .button:disabled{cursor:wait;opacity:.65}
 @media(max-width:520px){.organization-onboarding{margin:8px auto;padding:22px 17px}.onboarding-fields{grid-template-columns:1fr}}
+
+/* Supplier profile, contacts and compliance */
+.supplier-name-button{display:block;padding:0;border:0;background:transparent;text-align:left;cursor:pointer;font:inherit}
+.supplier-name-button strong{color:var(--blue)!important}
+.supplier-name-button:hover strong{text-decoration:underline}
+.detail-backdrop{z-index:12;overflow-y:auto;align-items:start}
+.supplier-detail-card{width:min(100%,900px);max-height:calc(100vh - 40px);margin:auto;padding:26px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow-y:auto}
+.supplier-detail-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:22px}
+.supplier-detail-header h2{margin:7px 0 10px;color:var(--ink);font-size:24px;letter-spacing:-.6px}
+.supplier-profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:24px}
+.supplier-profile-grid>div{min-width:0;padding:13px;border:1px solid var(--line);border-radius:7px;background:#fbfcfe}
+.supplier-profile-grid span,.supplier-profile-grid strong{display:block;overflow-wrap:anywhere}
+.supplier-profile-grid span{margin-bottom:6px;color:#8795a7;font-size:9px}
+.supplier-profile-grid strong{color:#35465d;font-size:11px}
+.detail-section{padding:19px 0;border-top:1px solid var(--line)}
+.detail-section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}
+.detail-section-heading h3{margin:0 0 4px;color:var(--ink);font-size:15px}
+.detail-section-heading p{margin:0;color:#8795a7;font-size:10px}
+.detail-section-heading>span{color:#8795a7;font-size:10px}
+.detail-empty{padding:13px;border:1px dashed #dce4ee;border-radius:7px;color:#8996a7;font-size:11px}
+.contact-list,.document-list{display:grid;gap:7px}
+.contact-row,.document-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:7px}
+.contact-row strong,.contact-row span,.document-main strong,.document-main span,.document-main small{display:block}
+.contact-row strong,.document-main strong{color:#34465d;font-size:11px}
+.contact-row span,.document-main span{margin-top:4px;color:#8795a7;font-size:10px;overflow-wrap:anywhere}
+.contact-row em{margin-left:5px;color:#286b51;font-size:9px;font-style:normal}
+.text-danger{padding:5px 7px;border:0;border-radius:5px;color:#a14e4e;background:#fff3f3;font:inherit;font-size:10px;cursor:pointer}
+.contact-form{margin-top:15px;padding:15px;border:1px solid var(--line);border-radius:8px;background:#fbfcfe}
+.contact-form h4{margin:0 0 12px;color:#34465d;font-size:11px}
+.contact-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.contact-form-grid label{display:grid;gap:5px;color:#718198;font-size:10px}
+.contact-form-grid input{width:100%;height:36px;padding:0 9px;border:1px solid #dfe6ef;border-radius:5px;background:#fff;color:#34465d;font:inherit;font-size:11px}
+.primary-contact-toggle{display:flex;align-items:center;gap:7px;margin:12px 0;color:#718198;font-size:10px}
+.contact-form>.button{min-height:34px;padding:0 12px;border:0;cursor:pointer;font-size:10px}
+.document-main{min-width:0}
+.document-main small{margin-top:5px;color:#9a6b2b;font-size:10px;overflow-wrap:anywhere}
+.document-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.document-actions button{padding:5px 7px;border:1px solid var(--line);border-radius:5px;color:#52647b;background:#fff;font:inherit;font-size:10px;cursor:pointer}
+.document-actions button:disabled{opacity:.5;cursor:wait}
+@media(max-width:620px){.supplier-detail-card{max-height:calc(100vh - 20px);padding:18px 14px}.supplier-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.contact-form-grid{grid-template-columns:1fr}.contact-row,.document-row{align-items:flex-start}.document-row{flex-direction:column}.document-actions{justify-content:flex-start}}
