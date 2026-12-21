@@ -51,3 +51,28 @@ func TestNewDocumentObjectKeyRejectsUnsafeNamespaces(t *testing.T) {
 		})
 	}
 }
+
+func TestValidDocumentObjectKeyRejectsNonGeneratedTokens(t *testing.T) {
+	const orgID = "org-123"
+	const supplierID = "supplier-456"
+	validToken := "0123456789abcdef0123456789abcdef0123456789abcdef"
+	tests := []struct {
+		name string
+		key  string
+		want bool
+	}{
+		{name: "exact generated format", key: orgID + "/" + supplierID + "/" + validToken, want: true},
+		{name: "uppercase hex", key: orgID + "/" + supplierID + "/ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789"},
+		{name: "short token", key: orgID + "/" + supplierID + "/0123456789abcdef"},
+		{name: "long token", key: orgID + "/" + supplierID + "/" + validToken + "0"},
+		{name: "nested token", key: orgID + "/" + supplierID + "/" + validToken + "/extra"},
+		{name: "invalid namespace", key: "../org/" + supplierID + "/" + validToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := validDocumentObjectKey(tt.key, orgID, supplierID); got != tt.want {
+				t.Fatalf("validDocumentObjectKey() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
