@@ -275,5 +275,38 @@ export default function DashboardPage() {
       </div>
     </section>
     {open && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="supplier-title"><div className="modal-heading"><div><p className="eyebrow">SUPPLIER DIRECTORY</p><h2 id="supplier-title">Add a supplier</h2><p>Create a supplier record in {selectedOrganization?.name}.</p></div><button className="modal-close" onClick={() => setOpen(false)} aria-label="Close">×</button></div><form onSubmit={createSupplier}><label className="field-label">Supplier name<input required autoFocus maxLength={200} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Acme Supplies Ltd" /></label><label className="field-label">Business email<input type="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="accounts@example.com" /></label><label className="field-label">Phone number<input maxLength={50} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+256…" /></label><label className="field-label">Website<input type="url" maxLength={2048} value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://example.com" /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={() => setOpen(false)}>Cancel</button><button type="submit" className="button button-primary" disabled={saving}>{saving ? "Saving…" : "Save supplier"}</button></div></form></section></div>}
+
+    {selectedSupplier && <div className="modal-backdrop detail-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedSupplier(null); }}>
+      <section className="supplier-detail-card" role="dialog" aria-modal="true" aria-labelledby="supplier-detail-title">
+        <header className="supplier-detail-header">
+          <div><p className="eyebrow">SUPPLIER PROFILE</p><h2 id="supplier-detail-title">{selectedSupplier.name}</h2><span className={"status-badge status-" + selectedSupplier.status}>{selectedSupplier.status}</span></div>
+          <button className="modal-close" onClick={() => setSelectedSupplier(null)} aria-label="Close supplier details">×</button>
+        </header>
+        {detailError && <div className="error-banner" role="alert">{detailError}</div>}
+        {detailLoading ? <div className="loading-panel"><span className="loading-spinner" />Loading supplier details…</div> : <>
+          <div className="supplier-profile-grid">
+            <div><span>Business email</span><strong>{selectedSupplier.email || "Not provided"}</strong></div>
+            <div><span>Phone</span><strong>{selectedSupplier.phone || "Not provided"}</strong></div>
+            <div><span>Website</span><strong>{selectedSupplier.website || "Not provided"}</strong></div>
+            <div><span>Registration number</span><strong>{selectedSupplier.registration_number || "Not provided"}</strong></div>
+            <div><span>Tax number</span><strong>{selectedSupplier.tax_number || "Not provided"}</strong></div>
+          </div>
+          <section className="detail-section">
+            <div className="detail-section-heading"><div><h3>Contact people</h3><p>Manage the supplier’s points of contact.</p></div><span>{contacts.length}</span></div>
+            {contacts.length ? <div className="contact-list">{contacts.map((contact) => <article className="contact-row" key={contact.id}><div><strong>{contact.name} {contact.is_primary && <em>Primary</em>}</strong><span>{contact.title || "Contact"}{contact.email ? " · " + contact.email : ""}{contact.phone ? " · " + contact.phone : ""}</span></div><button className="text-danger" onClick={() => void deleteSupplierContact(contact.id)}>Remove</button></article>)}</div> : <p className="detail-empty">No contact people have been added yet.</p>}
+            <form className="contact-form" onSubmit={createSupplierContact}>
+              <h4>Add contact</h4>
+              <div className="contact-form-grid"><label>Name<input required maxLength={200} value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="Full name" /></label><label>Job title<input maxLength={120} value={contactTitle} onChange={(event) => setContactTitle(event.target.value)} placeholder="e.g. Account manager" /></label><label>Email<input type="email" maxLength={254} value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} placeholder="name@example.com" /></label><label>Phone<input maxLength={50} value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} placeholder="+256…" /></label></div>
+              <label className="primary-contact-toggle"><input type="checkbox" checked={contactPrimary} onChange={(event) => setContactPrimary(event.target.checked)} /> Set as primary contact</label>
+              <button className="button button-primary" type="submit" disabled={savingContact}>{savingContact ? "Saving…" : "Add contact"}</button>
+            </form>
+          </section>
+          <section className="detail-section">
+            <div className="detail-section-heading"><div><h3>Compliance documents</h3><p>Metadata and verification status only; files remain private.</p></div><span>{documents.length}</span></div>
+            {documents.length ? <div className="document-list">{documents.map((document) => <article className="document-row" key={document.id}><div className="document-main"><strong>{document.file_name}</strong><span>{document.document_type.replaceAll("_", " ")} · {(document.byte_size / 1024).toFixed(0)} KB · {document.content_type}</span>{document.verification_note && <small>Note: {document.verification_note}</small>}</div><div className="document-actions"><span className={"status-badge status-" + document.status}>{document.status}</span>{document.status === "pending" && <><button disabled={verifyingDocumentID === document.id} onClick={() => void verifySupplierDocument(document.id, "verified")}>Verify</button><button className="text-danger" disabled={verifyingDocumentID === document.id} onClick={() => void verifySupplierDocument(document.id, "rejected")}>Reject</button></>}</div></article>)}</div> : <p className="detail-empty">No compliance documents have been registered. Secure file upload will be enabled after private storage is configured.</p>}
+          </section>
+        </>}
+      </section>
+    </div>}
   </main>;
 }
