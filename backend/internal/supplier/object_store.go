@@ -28,7 +28,7 @@ type ObjectStore interface {
 // NewDocumentObjectKey creates an unpredictable, namespaced object key. The
 // returned key is safe to persist as metadata but must never be exposed to clients.
 func NewDocumentObjectKey(organizationID, supplierID string) (string, error) {
-	if organizationID == "" || supplierID == "" {
+	if !validObjectNamespaceSegment(organizationID) || !validObjectNamespaceSegment(supplierID) {
 		return "", ErrInvalidInput
 	}
 	var random [24]byte
@@ -36,4 +36,20 @@ func NewDocumentObjectKey(organizationID, supplierID string) (string, error) {
 		return "", fmt.Errorf("generate supplier document object key: %w", err)
 	}
 	return organizationID + "/" + supplierID + "/" + hex.EncodeToString(random[:]), nil
+}
+
+
+// validObjectNamespaceSegment ensures identifiers cannot introduce additional
+// path components before an ObjectStore implementation receives the key.
+func validObjectNamespaceSegment(value string) bool {
+	if value == "" || value == "." || value == ".." || len(value) > 128 {
+		return false
+	}
+	for _, r := range value {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+			(r >= '0' && r <= '9') || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
 }
