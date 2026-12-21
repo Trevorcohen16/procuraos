@@ -107,6 +107,75 @@ export default function DashboardPage() {
     else setSuppliers([]);
   }, [organizationID, loadSuppliers]);
 
+
+  useEffect(() => {
+    if (!selectedSupplier || !organizationID) return;
+    let active = true;
+    setDetailLoading(true);
+    setDetailError("");
+    Promise.all([
+      api<{ contacts: SupplierContact[] }>("/organizations/" + encodeURIComponent(organizationID) + "/suppliers/" + encodeURIComponent(selectedSupplier.id) + "/contacts"),
+      api<{ documents: SupplierDocument[] }>("/organizations/" + encodeURIComponent(organizationID) + "/suppliers/" + encodeURIComponent(selectedSupplier.id) + "/documents"),
+    ]).then(([contactResult, documentResult]) => {
+      if (!active) return;
+      setContacts(contactResult.contacts);
+      setDocuments(documentResult.documents);
+    }).catch((cause) => {
+      if (active) setDetailError(cause instanceof Error ? cause.message : "Unable to load supplier details.");
+    }).finally(() => {
+      if (active) setDetailLoading(false);
+    });
+    return () => { active = false; };
+  }, [selectedSupplier, organizationID]);
+
+  async function createSupplierContact(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedSupplier || !organizationID) return;
+    setSavingContact(true);
+    setDetailError("");
+    try {
+      const created = await api<SupplierContact>("/organizations/" + encodeURIComponent(organizationID) + "/suppliers/" + encodeURIComponent(selectedSupplier.id) + "/contacts", {
+        method: "POST",
+        body: JSON.stringify({ name: contactName.trim(), title: contactTitle.trim(), email: contactEmail.trim(), phone: contactPhone.trim(), is_primary: contactPrimary }),
+      });
+      setContacts((current) => [...current.filter((item) => !created.is_primary || !item.is_primary), created]);
+      setContactName(""); setContactTitle(""); setContactEmail(""); setContactPhone(""); setContactPrimary(false);
+    } catch (cause) {
+      setDetailError(cause instanceof Error ? cause.message : "Unable to save contact.");
+    } finally {
+      setSavingContact(false);
+    }
+  }
+
+  async function deleteSupplierContact(contactID: string) {
+    if (!selectedSupplier || !organizationID || !window.confirm("Delete this supplier contact?")) return;
+    setDetailError("");
+    try {
+      await api<void>("/organizations/" + encodeURIComponent(organizationID) + "/suppliers/" + encodeURIComponent(selectedSupplier.id) + "/contacts/" + encodeURIComponent(contactID), { method: "DELETE" });
+      setContacts((current) => current.filter((item) => item.id !== contactID));
+    } catch (cause) {
+      setDetailError(cause instanceof Error ? cause.message : "Unable to delete contact.");
+    }
+  }
+
+  async function verifySupplierDocument(documentID: string, status: "verified" | "rejected") {
+    if (!selectedSupplier || !organizationID) return;
+    const note = status === "rejected" ? window.prompt("Reason for rejection (optional):") : "";
+    if (status === "rejected" && note === null) return;
+    setVerifyingDocumentID(documentID);
+    setDetailError("");
+    try {
+      await api<void>("/organizations/" + encodeURIComponent(organizationID) + "/suppliers/" + encodeURIComponent(selectedSupplier.id) + "/documents/" + encodeURIComponent(documentID) + "/verification", {
+        method: "PATCH", body: JSON.stringify({ status, note: note || "" }),
+      });
+      setDocuments((current) => current.map((item) => item.id === documentID ? { ...item, status, verification_note: note || "" } : item));
+    } catch (cause) {
+      setDetailError(cause instanceof Error ? cause.message : "Unable to update document status.");
+    } finally {
+      setVerifyingDocumentID("");
+    }
+  }
+
   const filtered = useMemo(() => suppliers.filter((supplier) => {
     const text = [supplier.name, supplier.email, supplier.phone, supplier.registration_number]
       .filter(Boolean).join(" ").toLowerCase();
@@ -200,7 +269,7 @@ export default function DashboardPage() {
             </form>
           </section> : !organizationID ? <section className="empty-workspace"><h2>Select an organization</h2><p>Choose an organization from the top bar to open its procurement workspace.</p></section> : <>
           <div className="metric-grid"><article className="metric-card"><span>Total suppliers</span><strong>{suppliers.length.toString().padStart(2, "0")}</strong><small>In this organization</small></article><article className="metric-card"><span>Active suppliers</span><strong>{suppliers.filter((item) => item.status === "active").length.toString().padStart(2, "0")}</strong><small>Available for procurement</small></article><article className="metric-card"><span>Pending review</span><strong>{suppliers.filter((item) => item.status === "pending").length.toString().padStart(2, "0")}</strong><small>Awaiting verification</small></article><article className="metric-card"><span>Purchase requests</span><strong>—</strong><small>Procurement module coming next</small></article></div>
-          <section className="panel supplier-panel" id="suppliers"><div className="panel-heading"><div><h2>Supplier directory</h2><p>Live supplier records from your organization database.</p></div><span>{suppliers.length} records</span></div><div className="table-toolbar"><label className="search-box">⌕ <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search suppliers, email, phone…" aria-label="Search suppliers" /></label><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter supplier status"><option value="all">All statuses</option><option value="active">Active</option><option value="pending">Pending</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select></div><div className="supplier-table-wrap"><table className="supplier-table"><thead><tr><th>SUPPLIER</th><th>REGISTRATION NUMBER</th><th>EMAIL</th><th>PHONE</th><th>STATUS</th></tr></thead><tbody>{filtered.map((item) => <tr key={item.id}><td><strong>{item.name}</strong>{item.website && <span>{item.website}</span>}</td><td>{item.registration_number || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td><td><span className={`status-badge status-${item.status}`}>{item.status}</span></td></tr>)}{!filtered.length && <tr><td colSpan={5} className="empty-state">{loading ? "Loading suppliers…" : "No suppliers match this view. Add your first supplier to get started."}</td></tr>}</tbody></table></div><div className="panel-footer">Showing {filtered.length} of {suppliers.length} suppliers <span>Live organization data</span></div></section>
+          <section className="panel supplier-panel" id="suppliers"><div className="panel-heading"><div><h2>Supplier directory</h2><p>Live supplier records from your organization database.</p></div><span>{suppliers.length} records</span></div><div className="table-toolbar"><label className="search-box">⌕ <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search suppliers, email, phone…" aria-label="Search suppliers" /></label><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter supplier status"><option value="all">All statuses</option><option value="active">Active</option><option value="pending">Pending</option><option value="suspended">Suspended</option><option value="rejected">Rejected</option></select></div><div className="supplier-table-wrap"><table className="supplier-table"><thead><tr><th>SUPPLIER</th><th>REGISTRATION NUMBER</th><th>EMAIL</th><th>PHONE</th><th>STATUS</th></tr></thead><tbody>{filtered.map((item) => <tr key={item.id}><td><button className="supplier-name-button" onClick={() => { setSelectedSupplier(item); setContacts([]); setDocuments([]); setDetailError(""); }}><strong>{item.name}</strong>{item.website && <span>{item.website}</span>}</button></td><td>{item.registration_number || "—"}</td><td>{item.email || "—"}</td><td>{item.phone || "—"}</td><td><span className={`status-badge status-${item.status}`}>{item.status}</span></td></tr>)}{!filtered.length && <tr><td colSpan={5} className="empty-state">{loading ? "Loading suppliers…" : "No suppliers match this view. Add your first supplier to get started."}</td></tr>}</tbody></table></div><div className="panel-footer">Showing {filtered.length} of {suppliers.length} suppliers <span>Live organization data</span></div></section>
         </>}
         <p className="prototype-disclaimer">ProcuraOS Community · Organization-scoped access · Changes are saved to your database.</p>
       </div>
