@@ -68,3 +68,49 @@ func TestValidateSupplierContact(t *testing.T) {
 		})
 	}
 }
+
+func TestValidDocumentObjectKey(t *testing.T) {
+	const orgID = "org-123"
+	const supplierID = "supplier-456"
+	tests := []struct {
+		name string
+		key  string
+		want bool
+	}{
+		{name: "opaque key", key: "org-123/supplier-456/doc-test-object", want: true},
+		{name: "underscore and hyphen", key: "org-123/supplier-456/Abc_123-x", want: true},
+		{name: "missing object id", key: "org-123/supplier-456/", want: false},
+		{name: "nested path", key: "org-123/supplier-456/folder/file", want: false},
+		{name: "traversal", key: "org-123/supplier-456/../secret", want: false},
+		{name: "dot segment", key: "org-123/supplier-456/..", want: false},
+		{name: "url", key: "https://example.com/file", want: false},
+		{name: "wrong tenant", key: "other/supplier-456/doc", want: false},
+		{name: "wrong supplier", key: "org-123/other/doc", want: false},
+		{name: "space", key: "org-123/supplier-456/my file", want: false},
+		{name: "backslash", key: "org-123/supplier-456/..\\secret", want: false},
+		{name: "control character", key: "org-123/supplier-456/doc\nname", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := validDocumentObjectKey(tt.key, orgID, supplierID); got != tt.want {
+				t.Fatalf("validDocumentObjectKey() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidDocumentMetadataValues(t *testing.T) {
+	for _, value := range []string{"registration", "tax", "insurance", "banking", "certification", "other"} {
+		if !validDocumentType(value) {
+			t.Errorf("validDocumentType(%q) = false", value)
+		}
+	}
+	for _, value := range []string{"application/pdf", "image/jpeg", "image/png"} {
+		if !validDocumentContentType(value) {
+			t.Errorf("validDocumentContentType(%q) = false", value)
+		}
+	}
+	if validDocumentType("executable") || validDocumentContentType("text/html") {
+		t.Fatal("unexpected document type or content type accepted")
+	}
+}
