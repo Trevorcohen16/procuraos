@@ -114,3 +114,51 @@ func TestValidDocumentMetadataValues(t *testing.T) {
 		t.Fatal("unexpected document type or content type accepted")
 	}
 }
+
+
+func TestNewDocumentObjectKey(t *testing.T) {
+	const orgID = "org-123"
+	const supplierID = "supplier-456"
+	first, err := NewDocumentObjectKey(orgID, supplierID)
+	if err != nil {
+		t.Fatalf("NewDocumentObjectKey() error = %v", err)
+	}
+	second, err := NewDocumentObjectKey(orgID, supplierID)
+	if err != nil {
+		t.Fatalf("NewDocumentObjectKey() second error = %v", err)
+	}
+	if first == second {
+		t.Fatal("generated object keys must be unique")
+	}
+	if !validDocumentObjectKey(first, orgID, supplierID) {
+		t.Fatalf("generated key %q is not a valid document object key", first)
+	}
+	for _, invalid := range []string{"", "../org", "org/child", "supplier\\\\child"} {
+		if _, err := NewDocumentObjectKey(invalid, supplierID); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("NewDocumentObjectKey(%q, ...) error = %v, want ErrInvalidInput", invalid, err)
+		}
+	}
+}
+
+func TestValidateStoredObject(t *testing.T) {
+	valid := StoredObject{Size: 12, SHA256: [32]byte{1}}
+	if err := validateStoredObject(valid); err != nil {
+		t.Fatalf("validateStoredObject(valid) error = %v", err)
+	}
+	tests := []struct {
+		name   string
+		object StoredObject
+	}{
+		{name: "empty", object: StoredObject{SHA256: [32]byte{1}}},
+		{name: "missing digest", object: StoredObject{Size: 12}},
+		{name: "oversized", object: StoredObject{Size: 25*1024*1024 + 1, SHA256: [32]byte{1}}},
+		{name: "negative size", object: StoredObject{Size: -1, SHA256: [32]byte{1}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := validateStoredObject(tt.object); !errors.Is(err, ErrInvalidStoredObject) {
+				t.Fatalf("validateStoredObject() error = %v, want ErrInvalidStoredObject", err)
+			}
+		})
+	}
+}
