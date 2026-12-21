@@ -1,5 +1,6 @@
 "use client";
-import { FormEvent, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import { useMemo, useState } from "react";
 
 type Supplier = { id:number; name:string; category:string; contact:string; email:string; status:"Active"|"Pending"|"Suspended"; updated:string };
 const seed:Supplier[]=[
