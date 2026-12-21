@@ -1,7 +1,8 @@
 name: Format Go files
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: write
