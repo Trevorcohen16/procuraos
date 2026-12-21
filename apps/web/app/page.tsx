@@ -42,8 +42,8 @@ export default function Home() {
           and budgets — built for organizations that value transparency.
         </p>
         <div className="hero-actions">
-          <a className="button button-primary" href="https://github.com/Trevorcohen16/procuraos">
-            Explore the project <span aria-hidden="true">↗</span>
+          <a className="button button-primary" href="/dashboard">
+            Open the workspace <span aria-hidden="true">→</span>
           </a>
           <a className="button button-secondary" href="https://github.com/Trevorcohen16/procuraos/blob/main/docs/DEVELOPMENT_ROADMAP.md">
             Read the roadmap
