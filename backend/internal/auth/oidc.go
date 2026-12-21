@@ -503,6 +503,10 @@ func (s *Service) listOrganizations(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) createOrganization(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type"))), "application/json") {
+		http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+		return
+	}
 	userID, _ := r.Context().Value(userIDContextKey).(string)
 	if userID == "" {
 		http.Error(w, "Authentication required", http.StatusUnauthorized)
