@@ -58,8 +58,7 @@ func RegisterDocument(ctx context.Context, pool *pgxpool.Pool, input RegisterDoc
 	if pool == nil || input.ActorUserID == "" || input.OrganizationID == "" || input.SupplierID == "" ||
 		input.FileName == "" || len(input.FileName) > 255 || strings.ContainsAny(input.FileName, "/\\") ||
 		input.ByteSize < 1 || input.ByteSize > 25*1024*1024 || len(input.SHA256) != 32 ||
-		input.ObjectKey == "" || len(input.ObjectKey) > 512 || strings.Contains(input.ObjectKey, "://") ||
-		!strings.HasPrefix(input.ObjectKey, input.OrganizationID+"/"+input.SupplierID+"/") ||
+		!validDocumentObjectKey(input.ObjectKey, input.OrganizationID, input.SupplierID) ||
 		!validDocumentType(input.DocumentType) || !validDocumentContentType(input.ContentType) {
 		return result, ErrInvalidInput
 	}
@@ -179,6 +178,27 @@ func VerifyDocument(ctx context.Context, pool *pgxpool.Pool, input VerifyDocumen
 		}
 		return nil
 	})
+}
+
+// validDocumentObjectKey accepts only the exact tenant/supplier namespace and
+// one opaque filename token. It rejects nested paths, traversal, URLs and
+// control characters before a storage adapter ever sees the key.
+func validDocumentObjectKey(key, organizationID, supplierID string) bool {
+	prefix := organizationID + "/" + supplierID + "/"
+	if !strings.HasPrefix(key, prefix) || len(key) > 512 {
+		return false
+	}
+	objectID := strings.TrimPrefix(key, prefix)
+	if objectID == "" || len(objectID) > 128 || objectID == "." || objectID == ".." {
+		return false
+	}
+	for _, r := range objectID {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+			(r >= '0' && r <= '9') || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func validDocumentType(value string) bool {
