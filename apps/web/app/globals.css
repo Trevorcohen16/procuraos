@@ -160,3 +160,17 @@ h1, h2, h3 { font-family: "Manrope", sans-serif; }
 .contact-cancel{margin-left:8px}
 .status-verified{color:#218456;background:#eaf7f0}
 .document-actions .status-badge{white-space:nowrap}
+
+/* Purchase request workspace */
+.request-panel{margin-top:20px}
+.request-list{padding:0 22px 12px}
+.request-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid #edf1f6}
+.request-row>div:first-child{min-width:0}
+.request-row strong,.request-row span{display:block}
+.request-row strong{color:#30435b;font-size:11px}
+.request-row>div:first-child span{margin-top:5px;color:#8795a7;font-size:10px}
+.request-row>div:last-child{display:flex;align-items:center;gap:9px}
+.request-submit{padding:7px 10px;border:1px solid #dce5f0;border-radius:6px;color:#245b9c;background:#f5f8fd;font:inherit;font-size:10px;cursor:pointer}
+.request-note{margin:12px 0 0;color:#8795a7;font-size:10px;line-height:1.6}
+.field-label textarea{width:100%;min-height:82px;margin-top:7px;padding:10px;border:1px solid #dfe6ef;border-radius:6px;outline-color:var(--blue);font:inherit;font-size:12px;resize:vertical}
+@media(max-width:620px){.request-list{padding:0 14px 10px}.request-row{align-items:flex-start;flex-direction:column}.request-row>div:last-child{width:100%;justify-content:space-between}.request-panel .panel-heading{align-items:flex-start;gap:8px}.request-panel .panel-heading .button{white-space:nowrap}}
