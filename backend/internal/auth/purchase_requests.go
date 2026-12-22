@@ -17,9 +17,9 @@ func (s *Service) listPurchaseRequests(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Type","application/json");w.Header().Set("Cache-Control","no-store");_ = json.NewEncoder(w).Encode(map[string]any{"purchase_requests":items})
 }
 func (s *Service) createPurchaseRequest(w http.ResponseWriter,r *http.Request){
- userID,_:=r.Context().Value(userIDContextKey).(string);var body struct{Title string `json:"title"`;Description string `json:"description"`;CurrencyCode string `json:"currency_code"`;NeededBy *time.Time `json:"needed_by"`;Items []procurement.ItemInput `json:"items"`}
+ userID,_:=r.Context().Value(userIDContextKey).(string);var body struct{Title string `json:"title"`;Description string `json:"description"`;CurrencyCode string `json:"currency_code"`;NeededBy string `json:"needed_by"`;Items []procurement.ItemInput `json:"items"`}
  d:=json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10));d.DisallowUnknownFields();if err:=d.Decode(&body);err!=nil{http.Error(w,"Invalid purchase request body",http.StatusBadRequest);return}
- ctx,cancel:=context.WithTimeout(r.Context(),10*time.Second);defer cancel();out,err:=procurement.Create(ctx,s.pool,procurement.CreateInput{ActorUserID:userID,OrganizationID:r.PathValue("orgID"),Title:body.Title,Description:body.Description,CurrencyCode:body.CurrencyCode,NeededBy:body.NeededBy,Items:body.Items})
+ var neededBy *time.Time; if body.NeededBy!="" { parsed,parseErr:=time.Parse("2006-01-02",body.NeededBy); if parseErr!=nil { http.Error(w,"Invalid needed-by date",http.StatusBadRequest); return }; neededBy=&parsed }; ctx,cancel:=context.WithTimeout(r.Context(),10*time.Second);defer cancel();out,err:=procurement.Create(ctx,s.pool,procurement.CreateInput{ActorUserID:userID,OrganizationID:r.PathValue("orgID"),Title:body.Title,Description:body.Description,CurrencyCode:body.CurrencyCode,NeededBy:neededBy,Items:body.Items})
  if err!=nil{if errors.Is(err,procurement.ErrInvalidRequest){http.Error(w,"Purchase request details are invalid",http.StatusBadRequest)}else if errors.Is(err,tenantdb.ErrOrganizationAccessDenied){http.Error(w,"Organization access denied",http.StatusForbidden)}else{http.Error(w,"Unable to create purchase request",http.StatusServiceUnavailable)};return}
  w.Header().Set("Content-Type","application/json");w.WriteHeader(http.StatusCreated);_ = json.NewEncoder(w).Encode(out)
 }
