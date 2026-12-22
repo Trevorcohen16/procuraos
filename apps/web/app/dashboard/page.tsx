@@ -30,8 +30,14 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
   });
   if (!response.ok) {
-    const message = (await response.text()).trim();
-    throw new APIError(message || `Request failed (${response.status})`, response.status);
+    const body = (await response.text()).trim();
+    const isHTML = /<!doctype\\s+html|<html[\\s>]/i.test(body) || response.headers.get("content-type")?.includes("text/html");
+    const message = isHTML
+      ? response.status === 404
+        ? "The API route could not be reached. ProcuraOS is checking its backend connection; please try again shortly."
+        : `The server returned an unexpected web page (HTTP ${response.status}). Please try again.`
+      : body.slice(0, 500) || `Request failed (${response.status})`;
+    throw new APIError(message, response.status);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
