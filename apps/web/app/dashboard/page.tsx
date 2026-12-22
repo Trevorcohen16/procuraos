@@ -239,7 +239,14 @@ export default function DashboardPage() {
     }
   }
 
-  async function createPurchaseRequest(event: FormEvent<HTMLFormElement>) {\n    event.preventDefault(); if (!organizationID) return; setRequestSaving(true); setError("");\n    try { const created = await api<PurchaseRequest>(`/organizations/${encodeURIComponent(organizationID)}/purchase-requests`, { method: "POST", body: JSON.stringify({ title: requestTitle.trim(), description: requestDescription.trim(), currency_code: selectedOrganization?.name ? "UGX" : "USD", needed_by: requestNeededBy || null, items: [{ description: requestItem.trim(), quantity: requestQuantity, unit_price_minor: Math.round(Number(requestUnitPrice) * 100) }] }) }); setPurchaseRequests((current) => [created, ...current]); setRequestOpen(false); setRequestTitle(""); setRequestDescription(""); setRequestItem(""); setRequestQuantity("1"); setRequestUnitPrice("0"); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to create request."); } finally { setRequestSaving(false); }\n  }\n\n  async function submitPurchaseRequest(id: string) { try { await api<void>(`/organizations/${encodeURIComponent(organizationID)}/purchase-requests/${encodeURIComponent(id)}/submit`, { method: "POST" }); setPurchaseRequests((current) => current.map((item) => item.id === id ? { ...item, status: "submitted" } : item)); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to submit request."); } }\n\n  async function createOrganization(event: FormEvent<HTMLFormElement>) {
+  async function createPurchaseRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!organizationID) return; setRequestSaving(true); setError("");
+    try { const created = await api<PurchaseRequest>(`/organizations/${encodeURIComponent(organizationID)}/purchase-requests`, { method: "POST", body: JSON.stringify({ title: requestTitle.trim(), description: requestDescription.trim(), currency_code: "UGX", needed_by: requestNeededBy || null, items: [{ description: requestItem.trim(), quantity: requestQuantity, unit_price_minor: Math.round(Number(requestUnitPrice) * 100) }] }) }); setPurchaseRequests((current) => [created, ...current]); setRequestOpen(false); setRequestTitle(""); setRequestDescription(""); setRequestItem(""); setRequestQuantity("1"); setRequestUnitPrice("0"); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to create request."); } finally { setRequestSaving(false); }
+  }
+
+  async function submitPurchaseRequest(id: string) { try { await api<void>(`/organizations/${encodeURIComponent(organizationID)}/purchase-requests/${encodeURIComponent(id)}/submit`, { method: "POST" }); setPurchaseRequests((current) => current.map((item) => item.id === id ? { ...item, status: "submitted" } : item)); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to submit request."); } }
+
+  async function createOrganization(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setCreatingOrganization(true);
     setError("");
