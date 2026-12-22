@@ -60,4 +60,11 @@ func Submit(ctx context.Context,pool *pgxpool.Pool,actorID,orgID,requestID strin
  })
 }
 
-func validQuantity(v string)bool{ if len(v)==0||len(v)>18{return false}; r,ok:=new(big.Rat).SetString(v); if !ok || r.Sign()<=0{return false}; parts:=strings.Split(v,"."); if len(parts)>2{return false}; if len(parts)==2 && len(parts[1])>3{return false}; return r.Cmp(new(big.Rat).SetInt64(100000000000))<0 }
+func validQuantity(v string) bool {
+ if len(v)==0 || len(v)>18 { return false }
+ for _, ch := range v { if (ch < '0' || ch > '9') && ch != '.' { return false } }
+ parts:=strings.Split(v,".")
+ if len(parts)>2 || (len(parts)==2 && (len(parts[1])==0 || len(parts[1])>3)) { return false }
+ r,ok:=new(big.Rat).SetString(v)
+ return ok && r.Sign()>0 && r.Cmp(new(big.Rat).SetInt64(100000000000))<0
+}
