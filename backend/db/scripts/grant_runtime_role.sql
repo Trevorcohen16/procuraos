@@ -32,3 +32,7 @@ GRANT SELECT, INSERT ON organization_invitations TO procuraos_app;
 GRANT UPDATE (accepted_at, accepted_by, revoked_at) ON organization_invitations TO procuraos_app;
 -- Audit events are append-only for the application runtime role.
 GRANT SELECT, INSERT ON audit_events TO procuraos_app;
+
+-- Purchase requests are tenant-scoped; line items follow the same tenant boundary.
+GRANT SELECT, INSERT, UPDATE ON purchase_requests TO procuraos_app;
+GRANT SELECT, INSERT ON purchase_request_items TO procuraos_app;
