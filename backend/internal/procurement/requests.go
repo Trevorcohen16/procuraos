@@ -176,3 +176,42 @@ func validQuantity(v string) bool {
 	r, ok := new(big.Rat).SetString(v)
 	return ok && r.Sign() > 0 && r.Cmp(new(big.Rat).SetInt64(100000000000)) < 0
 }
+
+
+ // Cancel allows only the original requester to cancel their own draft or
+ // submitted request. The row lock makes cancellation race-safe against submit.
+func Cancel(ctx context.Context, pool *pgxpool.Pool, actorID, orgID, requestID string) error {
+	if pool == nil || actorID == "" || orgID == "" || requestID == "" {
+		return ErrInvalidRequest
+	}
+	return tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, actorID, orgID, func(tx pgx.Tx) error {
+		var status string
+		err := tx.QueryRow(ctx, `
+			SELECT status
+			FROM purchase_requests
+			WHERE organization_id = $1::uuid AND id = $2::uuid AND requested_by = $3::uuid
+			FOR UPDATE
+		`, orgID, requestID, actorID).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRequestNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if status != "draft" && status != "submitted" {
+			return ErrRequestState
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE purchase_requests
+			SET status = 'cancelled', submitted_at = NULL, updated_at = now()
+			WHERE organization_id = $1::uuid AND id = $2::uuid
+		`, orgID, requestID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO audit_events(organization_id, actor_user_id, action, entity_type, entity_id)
+			VALUES ($1::uuid, $2::uuid, 'purchase_request.cancelled', 'purchase_request', $3::uuid)
+		`, orgID, actorID, requestID)
+		return err
+	})
+}
