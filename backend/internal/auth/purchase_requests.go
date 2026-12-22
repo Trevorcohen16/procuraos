@@ -115,3 +115,27 @@ func (s *Service) submitPurchaseRequest(w http.ResponseWriter, r *http.Request) 
 
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (s *Service) cancelPurchaseRequest(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(userIDContextKey).(string)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+
+	err := procurement.Cancel(ctx, s.pool, userID, r.PathValue("orgID"), r.PathValue("requestID"))
+	if err != nil {
+		switch {
+		case errors.Is(err, procurement.ErrInvalidRequest):
+			http.Error(w, "Invalid purchase request", http.StatusBadRequest)
+		case errors.Is(err, procurement.ErrRequestNotFound):
+			http.Error(w, "Purchase request not found", http.StatusNotFound)
+		case errors.Is(err, procurement.ErrRequestState):
+			http.Error(w, "Purchase request cannot be cancelled in its current state", http.StatusConflict)
+		case errors.Is(err, tenantdb.ErrOrganizationAccessDenied):
+			http.Error(w, "Organization access denied", http.StatusForbidden)
+		default:
+			http.Error(w, "Unable to cancel purchase request", http.StatusServiceUnavailable)
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
