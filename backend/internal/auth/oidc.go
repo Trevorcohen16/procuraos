@@ -122,6 +122,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("GET /organizations/{orgID}/purchase-requests", s.requireSession(s.requireOrganizationPermission(authorization.RequestsRead, http.HandlerFunc(s.listPurchaseRequests))))
 	mux.Handle("POST /organizations/{orgID}/purchase-requests", s.requireSession(s.requireOrganizationPermission(authorization.RequestsCreate, http.HandlerFunc(s.createPurchaseRequest))))
 	mux.Handle("POST /organizations/{orgID}/purchase-requests/{requestID}/submit", s.requireSession(s.requireOrganizationPermission(authorization.RequestsCreate, http.HandlerFunc(s.submitPurchaseRequest))))
+	mux.Handle("POST /organizations/{orgID}/purchase-requests/{requestID}/cancel", s.requireSession(s.requireOrganizationPermission(authorization.RequestsCreate, http.HandlerFunc(s.cancelPurchaseRequest))))
 	mux.Handle("GET /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersRead, http.HandlerFunc(s.listSuppliers))))
 	mux.Handle("POST /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.createSupplier))))
 	mux.Handle("PATCH /organizations/{orgID}/suppliers/{supplierID}", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.updateSupplier))))
