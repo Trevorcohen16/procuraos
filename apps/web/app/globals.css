@@ -266,3 +266,36 @@ h1, h2, h3 { font-family: "Manrope", sans-serif; }
 .pro-footer-inner>span{color:#a7bcb5;font-size:10px}.pro-footer-inner>small{color:#8fa69e;font-size:9px}
 @media(max-width:1000px){.pro-hero-grid{grid-template-columns:1fr;gap:5px;padding-top:45px}.pro-hero-copy{max-width:720px;padding:25px 0 0}.pro-hero-visual{width:min(100%,720px);margin:0 auto;padding:25px 10px 45px}.preview-frame{transform:none}.pro-hero h1{font-size:64px}.pro-cap-grid{grid-template-columns:repeat(2,1fr)}.pro-cap-card:nth-child(2){border-right:0}.pro-cap-card:nth-child(-n+2){border-bottom:1px solid #e0e9e5}}
 @media(max-width:650px){.pro-container{width:calc(100% - 36px)}.pro-header{height:70px}.pro-nav nav{display:none}.pro-nav-cta{padding:10px 11px;font-size:10px}.pro-brand-word{font-size:19px}.pro-hero-grid{min-height:auto;padding-top:40px;padding-bottom:25px}.pro-hero h1{font-size:clamp(43px,12vw,58px);letter-spacing:-2.7px}.pro-lede{font-size:14px}.pro-trust-line{margin-top:32px;font-size:7px;gap:7px}.pro-hero-visual{padding:20px 0 40px}.preview-frame{padding:6px}.preview-app{grid-template-columns:95px 1fr;min-height:300px}.preview-sidebar{padding:13px 7px}.preview-mini-brand{font-size:8px;gap:4px;margin-bottom:19px}.preview-sidebar>span{padding:8px 5px;font-size:7px}.preview-main{padding:12px 9px}.preview-welcome{margin:15px 0 11px}.preview-welcome h3{font-size:15px}.preview-chip{font-size:5px}.preview-stats{gap:4px}.preview-stats>div{padding:8px 5px}.preview-stats small{font-size:5px}.preview-stats b{font-size:16px}.preview-stats em{font-size:5px}.preview-row{padding:6px 7px;gap:5px}.preview-row b{font-size:6px}.preview-row small{font-size:5px}.preview-row em{font-size:5px;padding:3px 4px}.preview-float{right:0;padding:9px 10px}.pro-proof-inner{grid-template-columns:repeat(2,1fr);padding:10px 0}.pro-proof-inner>div{padding:12px 6px;border-right:0}.pro-proof-inner>div:first-child{padding-left:6px}.pro-proof-inner span{font-size:9px}.pro-capabilities{padding:70px 0}.pro-section-head{display:block;margin-bottom:25px}.pro-section-head h2{font-size:36px}.pro-section-head>p{margin-top:15px;font-size:12px}.pro-cap-grid{grid-template-columns:1fr}.pro-cap-card{min-height:180px;border-right:0;border-bottom:1px solid #e0e9e5!important}.pro-cap-card:last-child{border-bottom:0!important}.pro-cap-card h3{margin-top:30px}.pro-cta{padding:55px 0}.pro-cta-inner{align-items:flex-start;flex-direction:column}.pro-cta h2{font-size:34px}.pro-footer-inner{padding:20px 0;align-items:flex-start;flex-direction:column;gap:12px}}
+
+
+/* Shared ProcuraOS brand tokens: align the workspace with the public site */
+:root{
+  --ink:#173344;
+  --muted:#637786;
+  --blue:#176b66;
+  --blue-dark:#10534f;
+  --line:#dce6e4;
+  --paper:#ffffff;
+  --soft:#f5f8f5;
+}
+.workspace{background:#f5f8f5;color:#173344}
+.sidebar{background:#fff;border-right-color:#dce6e4}
+.brand-mark{background:#176b66;color:#fff}
+.brand-muted{color:#77918e}
+.eyebrow{color:#397a72}
+.button-primary{background:#176b66;color:#fff}
+.button-primary:hover{background:#10534f}
+.side-link{color:#526875}
+.side-link-active{color:#176b66;background:#eaf3f0}
+.side-disabled{color:#9aaba4}
+.avatar{color:#176b66;background:#e2eeea}
+.metric-card,.panel,.supplier-detail-card,.modal-card{border-color:#dce6e4}
+.metric-card{background:#fff}
+.metric-card strong{color:#173344}
+.workspace-topbar{border-bottom-color:#dce6e4;background:#fff}
+.dashboard-content{background:#f5f8f5}
+.topbar-logout{color:#315c5a}
+.supplier-name-button strong{color:#176b66!important}
+.request-submit{border-color:#d3e3dd;color:#176b66;background:#edf5f1}
+.status-verified{color:#218456;background:#eaf7f0}
+.error-banner{overflow-wrap:anywhere}
