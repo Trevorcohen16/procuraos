@@ -127,6 +127,15 @@ export default function DashboardPage() {
     else setSuppliers([]);
   }, [organizationID, loadSuppliers]);
 
+  useEffect(() => {
+    if (!organizationID) { setPurchaseRequests([]); return; }
+    let active = true;
+    api<{ purchase_requests: PurchaseRequest[] }>(`/organizations/${encodeURIComponent(organizationID)}/purchase-requests`)
+      .then((result) => { if (active) setPurchaseRequests(result.purchase_requests); })
+      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Unable to load purchase requests."); });
+    return () => { active = false; };
+  }, [organizationID]);
+
 
   useEffect(() => {
     if (!selectedSupplier || !organizationID) return;
