@@ -177,8 +177,7 @@ func validQuantity(v string) bool {
 	return ok && r.Sign() > 0 && r.Cmp(new(big.Rat).SetInt64(100000000000)) < 0
 }
 
-
- // Cancel allows only the original requester to cancel their own draft or
+// Cancel allows only the original requester to cancel their own draft or
  // submitted request. The row lock makes cancellation race-safe against submit.
 func Cancel(ctx context.Context, pool *pgxpool.Pool, actorID, orgID, requestID string) error {
 	if pool == nil || actorID == "" || orgID == "" || requestID == "" {
