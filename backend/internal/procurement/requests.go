@@ -135,7 +135,7 @@ func List(ctx context.Context, pool *pgxpool.Pool, actorID, orgID string) ([]Req
 func Submit(ctx context.Context, pool *pgxpool.Pool, actorID, orgID, requestID string) error {
 	return tenantdb.WithVerifiedOrganizationTransaction(ctx, pool, actorID, orgID, func(tx pgx.Tx) error {
 		var status string
-		err := tx.QueryRow(ctx, `SELECT status FROM purchase_requests WHERE organization_id=$1::uuid AND id=$2::uuid FOR UPDATE`, orgID, requestID).Scan(&status)
+		err := tx.QueryRow(ctx, `SELECT status FROM purchase_requests WHERE organization_id=$1::uuid AND id=$2::uuid AND requested_by=$3::uuid FOR UPDATE`, orgID, requestID, actorID).Scan(&status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrRequestNotFound
 		}
