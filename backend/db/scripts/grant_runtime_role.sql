@@ -34,5 +34,6 @@ GRANT UPDATE (accepted_at, accepted_by, revoked_at) ON organization_invitations 
 GRANT SELECT, INSERT ON audit_events TO procuraos_app;
 
 -- Purchase requests are tenant-scoped; line items follow the same tenant boundary.
-GRANT SELECT, INSERT, UPDATE ON purchase_requests TO procuraos_app;
+GRANT SELECT, INSERT ON purchase_requests TO procuraos_app;
+GRANT UPDATE (status, submitted_at, updated_at) ON purchase_requests TO procuraos_app;
 GRANT SELECT, INSERT ON purchase_request_items TO procuraos_app;
