@@ -19,6 +19,7 @@ import (
 
 	"github.com/Trevorcohen16/procuraos/backend/internal/authorization"
 	"github.com/Trevorcohen16/procuraos/backend/internal/organization"
+	"github.com/Trevorcohen16/procuraos/backend/internal/procurement"
 	"github.com/Trevorcohen16/procuraos/backend/internal/supplier"
 	"github.com/Trevorcohen16/procuraos/backend/internal/tenantdb"
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -119,6 +120,9 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("DELETE /organizations/{orgID}/invitations/{invitationID}", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.revokeInvitation))))
 	mux.Handle("POST /invitations/accept", s.requireSession(http.HandlerFunc(s.acceptInvitation)))
 	mux.Handle("PATCH /organizations/{orgID}/memberships/{memberID}", s.requireSession(s.requireOrganizationPermission(authorization.MembersManage, http.HandlerFunc(s.updateMembership))))
+	mux.Handle("GET /organizations/{orgID}/purchase-requests", s.requireSession(s.requireOrganizationPermission(authorization.RequestsRead, http.HandlerFunc(s.listPurchaseRequests))))
+	mux.Handle("POST /organizations/{orgID}/purchase-requests", s.requireSession(s.requireOrganizationPermission(authorization.RequestsCreate, http.HandlerFunc(s.createPurchaseRequest))))
+	mux.Handle("POST /organizations/{orgID}/purchase-requests/{requestID}/submit", s.requireSession(s.requireOrganizationPermission(authorization.RequestsCreate, http.HandlerFunc(s.submitPurchaseRequest))))
 	mux.Handle("GET /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersRead, http.HandlerFunc(s.listSuppliers))))
 	mux.Handle("POST /organizations/{orgID}/suppliers", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.createSupplier))))
 	mux.Handle("PATCH /organizations/{orgID}/suppliers/{supplierID}", s.requireSession(s.requireOrganizationPermission(authorization.SuppliersManage, http.HandlerFunc(s.updateSupplier))))
