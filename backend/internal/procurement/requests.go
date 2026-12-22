@@ -43,9 +43,19 @@ func Create(ctx context.Context, pool *pgxpool.Pool, in CreateInput) (Request,er
 func List(ctx context.Context,pool *pgxpool.Pool,actorID,orgID string)([]Request,error){
  var out []Request
  err:=tenantdb.WithVerifiedOrganizationTransaction(ctx,pool,actorID,orgID,func(tx pgx.Tx)error{
- rows,err:=tx.Query(ctx,`SELECT id::text,request_number,title,description,currency_code,needed_by,status,requested_by::text,created_at FROM purchase_requests WHERE organization_id=$1::uuid ORDER BY created_at DESC LIMIT 200`,orgID);if err!=nil{return err};defer rows.Close();out=make([]Request,0)
- for rows.Next(){var r Request;if err:=rows.Scan(&r.ID,&r.RequestNumber,&r.Title,&r.Description,&r.CurrencyCode,&r.NeededBy,&r.Status,&r.RequestedBy,&r.CreatedAt);err!=nil{return err};r.Items=make([]Item,0);ir,err:=tx.Query(ctx,`SELECT id::text,description,quantity::text,unit_price_minor FROM purchase_request_items WHERE organization_id=$1::uuid AND request_id=$2::uuid ORDER BY created_at,id`,orgID,r.ID);if err!=nil{return err};for ir.Next(){var item Item;if err:=ir.Scan(&item.ID,&item.Description,&item.Quantity,&item.UnitPriceMinor);err!=nil{ir.Close();return err};r.Items=append(r.Items,item)};if err:=ir.Err();err!=nil{ir.Close();return err};ir.Close();out=append(out,r)}
- return rows.Err()
+  rows,err:=tx.Query(ctx,`SELECT id::text,request_number,title,description,currency_code,needed_by,status,requested_by::text,created_at FROM purchase_requests WHERE organization_id=$1::uuid ORDER BY created_at DESC LIMIT 200`,orgID)
+  if err!=nil{return err}
+  out=make([]Request,0)
+  for rows.Next(){var r Request;if err:=rows.Scan(&r.ID,&r.RequestNumber,&r.Title,&r.Description,&r.CurrencyCode,&r.NeededBy,&r.Status,&r.RequestedBy,&r.CreatedAt);err!=nil{rows.Close();return err};out=append(out,r)}
+  if err:=rows.Err();err!=nil{rows.Close();return err};rows.Close()
+  for i:=range out{
+   out[i].Items=make([]Item,0)
+   ir,err:=tx.Query(ctx,`SELECT id::text,description,quantity::text,unit_price_minor FROM purchase_request_items WHERE organization_id=$1::uuid AND request_id=$2::uuid ORDER BY created_at,id`,orgID,out[i].ID)
+   if err!=nil{return err}
+   for ir.Next(){var item Item;if err:=ir.Scan(&item.ID,&item.Description,&item.Quantity,&item.UnitPriceMinor);err!=nil{ir.Close();return err};out[i].Items=append(out[i].Items,item)}
+   if err:=ir.Err();err!=nil{ir.Close();return err};ir.Close()
+  }
+  return nil
  });return out,err
 }
 
