@@ -2,6 +2,7 @@ package supplier
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -155,14 +156,12 @@ func validStorageKey(key string) bool {
 
 func randomObjectToken() (string, error) {
 	var random [24]byte
-	if _, err := io.ReadFull(randReader{}, random[:]); err != nil {
+	if _, err := rand.Read(random[:]); err != nil {
 		return "", fmt.Errorf("generate temporary object name: %w", err)
 	}
 	return hex.EncodeToString(random[:]), nil
 }
 
-type randReader struct{}
-func (randReader) Read(p []byte) (int, error) { return readCryptoRandom(p) }
 
 type contextReader struct { ctx context.Context; reader io.Reader }
 func (r *contextReader) Read(p []byte) (int, error) {
