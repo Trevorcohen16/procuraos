@@ -37,12 +37,15 @@ func NewFilesystemObjectStore(root string) (*FilesystemObjectStore, error) {
 	if err := os.MkdirAll(absolute, 0700); err != nil {
 		return nil, fmt.Errorf("create private object store root: %w", err)
 	}
+	if err := os.Chmod(absolute, 0700); err != nil {
+		return nil, fmt.Errorf("restrict private object store root permissions: %w", err)
+	}
 	return &FilesystemObjectStore{root: absolute}, nil
 }
 
 func (s *FilesystemObjectStore) Put(ctx context.Context, key string, body io.Reader, maxBytes int64, contentType string) (StoredObject, error) {
 	var result StoredObject
-	if s == nil || s.root == "" || body == nil || maxBytes < 1 || !validStorageKey(key) || !validDocumentContentType(contentType) {
+	if s == nil || s.root == "" || body == nil || maxBytes < 1 || maxBytes > 25*1024*1024 || !validStorageKey(key) || !validDocumentContentType(contentType) {
 		return result, ErrInvalidInput
 	}
 	if err := ctx.Err(); err != nil {
@@ -57,6 +60,9 @@ func (s *FilesystemObjectStore) Put(ctx context.Context, key string, body io.Rea
 	dir := filepath.ToSlash(filepath.Dir(key))
 	if err := root.MkdirAll(dir, 0700); err != nil {
 		return result, fmt.Errorf("create private object namespace: %w", err)
+	}
+	if err := root.Chmod(dir, 0700); err != nil {
+		return result, fmt.Errorf("restrict private object namespace permissions: %w", err)
 	}
 	token, err := randomObjectToken()
 	if err != nil {
