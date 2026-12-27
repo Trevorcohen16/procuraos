@@ -63,7 +63,9 @@ func TestFilesystemObjectStoreRejectsOversizeAndCleansTemporaryFile(t *testing.T
 		t.Fatalf("Put error = %v, want ErrObjectTooLarge", err)
 	}
 	entries, err := os.ReadDir(filepath.Join(root, "org-123", "supplier-456"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(entries) != 0 {
 		t.Fatalf("temporary files remain after rejected upload: %v", entries)
 	}
