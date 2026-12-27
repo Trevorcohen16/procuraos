@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	ErrObjectTooLarge = errors.New("private object exceeds maximum size")
+	ErrObjectTooLarge   = errors.New("private object exceeds maximum size")
 	ErrInvalidObjectKey = errors.New("invalid private object key")
 )
 
@@ -168,17 +168,28 @@ func randomObjectToken() (string, error) {
 	return hex.EncodeToString(random[:]), nil
 }
 
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
 
-type contextReader struct { ctx context.Context; reader io.Reader }
 func (r *contextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil { return 0, err }
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
 	return r.reader.Read(p)
 }
 
-type rootedReadCloser struct { *os.File; root *os.Root }
+type rootedReadCloser struct {
+	*os.File
+	root *os.Root
+}
+
 func (r *rootedReadCloser) Close() error {
 	fileErr := r.File.Close()
 	rootErr := r.root.Close()
-	if fileErr != nil { return fileErr }
+	if fileErr != nil {
+		return fileErr
+	}
 	return rootErr
 }
