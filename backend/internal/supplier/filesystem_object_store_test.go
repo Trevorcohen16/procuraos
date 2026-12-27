@@ -13,18 +13,26 @@ import (
 
 func TestFilesystemObjectStorePutOpenDelete(t *testing.T) {
 	store, err := NewFilesystemObjectStore(filepath.Join(t.TempDir(), "private"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	key := "org-123/supplier-456/0123456789abcdef0123456789abcdef0123456789abcdef"
 	payload := []byte("private supplier document")
 	stored, err := store.Put(context.Background(), key, bytes.NewReader(payload), 1024, "application/pdf")
-	if err != nil { t.Fatalf("Put: %v", err) }
+	if err != nil {
+		t.Fatalf("Put: %v", err)
+	}
 	if stored.Size != int64(len(payload)) { t.Fatalf("size = %d", stored.Size) }
 	if stored.SHA256 != sha256.Sum256(payload) { t.Fatal("digest must be calculated from stored bytes") }
 
 	reader, err := store.Open(context.Background(), key)
-	if err != nil { t.Fatalf("Open: %v", err) }
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
 	got, err := io.ReadAll(reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := reader.Close(); err != nil { t.Fatal(err) }
 	if !bytes.Equal(got, payload) { t.Fatalf("read bytes = %q", got) }
 
