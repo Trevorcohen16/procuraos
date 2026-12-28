@@ -101,3 +101,33 @@ func TestFilesystemObjectStoreHonorsCanceledContext(t *testing.T) {
 		t.Fatalf("Put error = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestFilesystemObjectStorePutDoesNotOverwriteExistingObject(t *testing.T) {
+	store, err := NewFilesystemObjectStore(filepath.Join(t.TempDir(), "private"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "org-123/supplier-456/0123456789abcdef0123456789abcdef0123456789abcdef"
+	original := []byte("original supplier document")
+	if _, err := store.Put(context.Background(), key, bytes.NewReader(original), 1024, "application/pdf"); err != nil {
+		t.Fatalf("initial Put: %v", err)
+	}
+	if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("replacement")), 1024, "application/pdf"); err == nil {
+		t.Fatal("Put replaced an existing object; want collision error")
+	}
+	reader, err := store.Open(context.Background(), key)
+	if err != nil {
+		t.Fatalf("Open original object: %v", err)
+	}
+	got, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, original) {
+		t.Fatalf("existing object changed: got %q", got)
+	}
+}
