@@ -95,7 +95,9 @@ func TestFilesystemObjectStoreRejectsUnsafeKeys(t *testing.T) {
 
 func TestFilesystemObjectStoreHonorsCanceledContext(t *testing.T) {
 	store, err := NewFilesystemObjectStore(filepath.Join(t.TempDir(), "private"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	key := "org-123/supplier-456/0123456789abcdef0123456789abcdef0123456789abcdef"
