@@ -73,7 +73,9 @@ func TestFilesystemObjectStoreRejectsOversizeAndCleansTemporaryFile(t *testing.T
 
 func TestFilesystemObjectStoreRejectsUnsafeKeys(t *testing.T) {
 	store, err := NewFilesystemObjectStore(filepath.Join(t.TempDir(), "private"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, key := range []string{
 		"../outside/0123456789abcdef0123456789abcdef0123456789abcdef",
 		"org/supplier/../../etc/passwd",
