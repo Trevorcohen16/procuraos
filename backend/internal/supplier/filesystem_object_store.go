@@ -102,8 +102,14 @@ func (s *FilesystemObjectStore) Put(ctx context.Context, key string, body io.Rea
 	if err := file.Close(); err != nil {
 		return result, fmt.Errorf("close private object: %w", err)
 	}
-	if err := root.Rename(temp, key); err != nil {
-		return result, fmt.Errorf("publish private object: %w", err)
+	// Link publishes without replacing an existing object. Rename would
+	// overwrite an existing destination on common filesystems.
+	if err := root.Link(temp, key); err != nil {
+		return result, fmt.Errorf("publish private object without overwrite: %w", err)
+	}
+	if err := root.Remove(temp); err != nil {
+		_ = root.Remove(key)
+		return result, fmt.Errorf("remove private upload temporary file: %w", err)
 	}
 	keepTemp = false
 	result.Size = written
