@@ -106,7 +106,6 @@ func TestFilesystemObjectStoreHonorsCanceledContext(t *testing.T) {
 	}
 }
 
-
 func TestFilesystemObjectStorePutDoesNotOverwriteExistingObject(t *testing.T) {
 	store, err := NewFilesystemObjectStore(filepath.Join(t.TempDir(), "private"))
 	if err != nil {
