@@ -61,12 +61,25 @@ func (s *FilesystemObjectStore) Put(ctx context.Context, key string, body io.Rea
 	// Create each namespace segment relative to the rooted directory. The
 	// root itself is private (0700), and newly created child directories are
 	// private (0700) as well.
+	current := ""
 	for _, segment := range strings.Split(dir, "/") {
-		if err := root.Mkdir(segment, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		if segment == "" || segment == "." || segment == ".." {
+			return result, ErrInvalidObjectKey
+		}
+		if current == "" {
+			current = segment
+		} else {
+			current += "/" + segment
+		}
+		if err := root.Mkdir(current, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 			return result, fmt.Errorf("create private object namespace: %w", err)
 		}
-		if len(segment) == 0 {
-			return result, ErrInvalidObjectKey
+		child, err := root.OpenRoot(current)
+		if err != nil {
+			return result, fmt.Errorf("open private object namespace: %w", err)
+		}
+		if err := child.Close(); err != nil {
+			return result, fmt.Errorf("close private object namespace: %w", err)
 		}
 	}
 	token, err := randomObjectToken()
