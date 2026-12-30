@@ -58,11 +58,16 @@ func (s *FilesystemObjectStore) Put(ctx context.Context, key string, body io.Rea
 	defer root.Close()
 
 	dir := filepath.ToSlash(filepath.Dir(key))
-	if err := root.MkdirAll(dir, 0700); err != nil {
-		return result, fmt.Errorf("create private object namespace: %w", err)
-	}
-	if err := root.Chmod(dir, 0700); err != nil {
-		return result, fmt.Errorf("restrict private object namespace permissions: %w", err)
+	// Create each namespace segment relative to the rooted directory. The
+	// root itself is private (0700), and newly created child directories are
+	// private (0700) as well.
+	for _, segment := range strings.Split(dir, "/") {
+		if err := root.Mkdir(segment, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return result, fmt.Errorf("create private object namespace: %w", err)
+		}
+		if len(segment) == 0 {
+			return result, ErrInvalidObjectKey
+		}
 	}
 	token, err := randomObjectToken()
 	if err != nil {
@@ -104,7 +109,7 @@ func (s *FilesystemObjectStore) Put(ctx context.Context, key string, body io.Rea
 	}
 	// Link publishes without replacing an existing object. Rename would
 	// overwrite an existing destination on common filesystems.
-	if err := root.Link(temp, key); err != nil {
+	if err := os.Link(filepath.Join(s.root, filepath.FromSlash(temp)), filepath.Join(s.root, filepath.FromSlash(key))); err != nil {
 		return result, fmt.Errorf("publish private object without overwrite: %w", err)
 	}
 	if err := root.Remove(temp); err != nil {
