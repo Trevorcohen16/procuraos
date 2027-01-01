@@ -120,16 +120,45 @@ func (s *FilesystemObjectStore) Put(ctx context.Context, key string, body io.Rea
 	if err := file.Close(); err != nil {
 		return result, fmt.Errorf("close private object: %w", err)
 	}
-	// Link publishes without replacing an existing object. Rename would
-	// overwrite an existing destination on common filesystems.
-	if err := os.Link(filepath.Join(s.root, filepath.FromSlash(temp)), filepath.Join(s.root, filepath.FromSlash(key))); err != nil {
-		return result, fmt.Errorf("publish private object without overwrite: %w", err)
+	// Reserve the final key with O_EXCL using the rooted API. Go 1.24's
+	// os.Root does not yet provide Link; using os.Link with absolute paths
+	// would bypass the root's traversal protections. Metadata is registered
+	// only after Put returns, so the reserved object is not yet addressable
+	// through the application document API while its bytes are copied.
+	source, err := root.Open(temp)
+	if err != nil {
+		return result, fmt.Errorf("open private upload temporary file: %w", err)
+	}
+	destination, err := root.OpenFile(key, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		_ = source.Close()
+		return result, fmt.Errorf("reserve private object key without overwrite: %w", err)
+	}
+	published := false
+	defer func() {
+		_ = source.Close()
+		_ = destination.Close()
+		if !published {
+			_ = root.Remove(key)
+		}
+	}()
+	if _, err := io.Copy(destination, source); err != nil {
+		return result, fmt.Errorf("publish private object bytes: %w", err)
+	}
+	if err := destination.Sync(); err != nil {
+		return result, fmt.Errorf("sync published private object: %w", err)
+	}
+	if err := destination.Close(); err != nil {
+		return result, fmt.Errorf("close published private object: %w", err)
+	}
+	if err := source.Close(); err != nil {
+		return result, fmt.Errorf("close private upload temporary file: %w", err)
 	}
 	if err := root.Remove(temp); err != nil {
-		_ = root.Remove(key)
 		return result, fmt.Errorf("remove private upload temporary file: %w", err)
 	}
 	keepTemp = false
+	published = true
 	result.Size = written
 	copy(result.SHA256[:], hash.Sum(nil))
 	return result, nil
