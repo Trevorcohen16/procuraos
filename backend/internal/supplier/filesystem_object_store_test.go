@@ -134,3 +134,30 @@ func TestFilesystemObjectStorePutDoesNotOverwriteExistingObject(t *testing.T) {
 		t.Fatalf("existing object changed: got %q", got)
 	}
 }
+
+func TestFilesystemObjectStoreRejectsNamespaceSymlinkEscape(t *testing.T) {
+	base := t.TempDir()
+	rootPath := filepath.Join(base, "private")
+	outside := filepath.Join(base, "outside")
+	if err := os.MkdirAll(outside, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewFilesystemObjectStore(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(rootPath, "org-123")); err != nil {
+		t.Fatal(err)
+	}
+	key := "org-123/supplier-456/0123456789abcdef0123456789abcdef0123456789abcdef"
+	if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("private")), 1024, "application/pdf"); err == nil {
+		t.Fatal("Put followed a namespace symlink outside the private root")
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("outside directory was modified: %v", entries)
+	}
+}
